@@ -1,56 +1,30 @@
-# planning-workflow
-<!-- Cap: DOC_CAP_README -->
+# planning-workflow — from an idea to a signed plan
 
-A workflow template that takes a software topic from rough intent to an
-**impl-ready plan** (`plan.md` at the topic root). **All locked content lives in
-`design/architecture.md`** — §1 mission and generators, §4 locked vocabulary,
-§5.3 the specification ledger, §13 settled rulings. This file is a map; the one
-piece of operative text it owns is the kickoff line below (its home per §5.1).
+Planning turns a rough idea into a plan the owner signs. The author is the
+session the owner talks to, and it writes the plan. What it cannot judge
+itself is judged by others. Independent sessions re-check the facts the plan
+rests on and review it from three angles. A program counts what is still
+open, and the owner reads the plan and signs. The plan it produces is the
+one `contract/PLAN.md` defines, and nothing here knows what happens to it
+afterwards.
 
-## Status
-
-Exercised on two live topics (the evidence landings and their dates live in
-`iteration-log/` — INDEX and the debt ledger, one home each); the predecessor
-is retired. Live state keeps its single homes there: restating any of it
-here would be a staleness trigger with no update trigger and no checker, in
-the file a newcomer opens first — the tree's own Status text once carried a
-"never exercised" claim that had silently gone false, which is the
-demonstration.
-
-## The tree
-
-| region | nature |
+| file | what it is |
 |---|---|
-| `design/` | settled design: `architecture.md` (the authority) · `rationale.md` (autopsies, external anchors, honest ceilings in full) |
-| `runtime-docs/` | agent-read at run time: `protocol.md` (stage protocol; cold/warm + lens tables; `§defaults` = single home of every tuning value) · `claims.md` · `prompts/` · `templates/` |
-| `discussion/` | ALL informal material — gitignored, deletable as a unit, never referenced by finalized docs (by path or codename) |
-| `self-check/` | the conformance harness — `check.sh` runs the tree's mechanical invariants (dev-time only; nothing here runs during a topic) |
-| `iteration-log/` | state region: INDEX (one line per mechanism) · `open/` (one file per family) · owner-queue · debt ledger · model register · staging |
+| `protocol.md` | what the author does, stage by stage, and what a program reads from its files |
+| `prompts/` | the fixed input of each independent session: the verifier, the three review lenses, the amendment's review, the re-read, the execution read; and the extra piece some get, how a finding is written |
+| `templates/` | the files the author writes: facts, design, decisions, a brief, a close-out |
+| `dispatch.sh` | sends one independent session through the runner and waits for it |
+| `converge_check.sh` | the convergence gate: five readings, all 0 before the owner is asked to sign |
+| `converge.sh` | records the owner's signature as `plan.converged` |
+| `monitor.sh` | the topic's panel: where it stands and what it waits for, read-only |
+| `self-check.sh` | the programs against synthetic topics |
 
-**Formal region** = this file + `design/` + `runtime-docs/`; **state region** =
-`iteration-log/`. The formal region points at files, never at state rows,
-and carries no dates — state rows prune, so the pointer would dangle, and
-chronology is git's (`architecture.md` §5.1).
-
-Per-topic runtime lives at `<PLANS_ROOT>/topics/<topic>/planning/`; the converged
-`plan.md` sits at the topic root (`architecture.md` §5.2).
-
-## Quickstart
+To start a topic, the owner writes `topic.kv` in a new topic directory and
+tells a session:
 
 ```
-# start a topic (fresh agent session; ALL paths absolute):
-read <ABS>/workflows/planning-workflow/runtime-docs/protocol.md — start topic
-<name>: topic root <ABS PLANS_ROOT>/topics/<name>/, checkout(s) <ABS repo path[; …]>,
-topic statement: "<one paragraph of rough intent>"; begin at the first stage;
-do not summarize; do not stop for confirmation before the first owner
-touchpoint
+read <absolute path>/planning-workflow/protocol.md — start topic <absolute topic path>: <the idea in a paragraph, or a document's path>; do not summarize; do not stop for confirmation before the first point the owner is needed; stop there
 ```
 
-The protocol carries the stage-by-stage duties; every round thereafter starts
-from the close-out's fenced restart line. Owner touchpoints arrive batched as
-Chinese briefs under `planning/briefs/` (`architecture.md` §10).
-
-## Changing this workflow
-
-Follow `architecture.md` §1 (admission discipline) and §11 (self-iteration;
-template-edit timing; rollback path).
+It needs bash 4.4 or later, git and perl, and what the runner needs to run
+sessions.

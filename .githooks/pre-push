@@ -1,0 +1,11 @@
+#!/bin/sh
+# pre-push — refuse to publish private data: every pushed ref's name, what
+# each names (every annotated tag in its chain, and a blob's or a tree's
+# content), and the headers, message and added content of every commit the
+# remote does not have (privacy_scan.sh --push). This is the
+# last door before the public remote and the only one everything passes: a
+# commit built by commit-tree or replayed by a rebase never met pre-commit,
+# and a tag never meets any other hook.
+# Enabled by `git config core.hooksPath .githooks` (AGENTS.md, The commit contract).
+# args: <remote name> <url>; stdin: <local ref> <local sha> <remote ref> <remote sha>
+exec "$(git rev-parse --show-toplevel)/privacy/privacy_scan.sh" --push "$1"

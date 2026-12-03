@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} prompt --json" }] }],
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} tool --json" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} stop --json" }] }],
+    "Interrupt": [{ "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} interrupt --json" }] }]
+  }
+}

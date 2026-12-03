@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300" role="img" aria-label="The workflow is four directories and a card: planning-workflow and delivery-workflow, the two stages; contract and runner, which both use; and PILOT.md, which tells the pilot which stage it works in. A topic's state lives outside it: the topic's directory, a checkout of the product repository on the topic branch, the topic's own checkout of the workflow, made when the topic starts, and this machine's settings and state.">
+<title>The workflow is four directories and a card: planning-workflow and delivery-workflow, the two stages; contract and runner, which both use; and PILOT.md, which tells the pilot which stage it works in. A topic's state lives outside it: the topic's directory, a checkout of the product repository on the topic branch, the topic's own checkout of the workflow, made when the topic starts, and this machine's settings and state.</title>
+<style>
+:root{--bg:#f7f6f2;--fg:#1f2328;--muted:#57606a;--line:#d8d5cc;--card:#fff;--accent:#0b5fa5;--owner:#9a4a05;--owner-bg:#fbeedd;--sans:-apple-system,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--fg:#e6e9ee;--muted:#9aa4b2;--line:#2b323c;--card:#171c23;--accent:#5aa9ef;--owner:#f0a64b;--owner-bg:#33240f}}
+.card{fill:var(--card);stroke:var(--line)}.box{fill:var(--bg);stroke:var(--line);stroke-width:1.2}.frame{fill:none;stroke:var(--line);stroke-width:1.2}
+.stage{fill:var(--bg);stroke:var(--accent);stroke-width:1.6}.o-pill{fill:var(--owner-bg);stroke:var(--owner);stroke-width:1.1}
+.o-text{fill:var(--owner);font:600 11.5px var(--sans)}.o-tick{stroke:var(--owner);stroke-width:1.1;stroke-dasharray:2 3;fill:none}
+.t{fill:var(--fg);font:600 13.5px var(--sans)}.tm{fill:var(--fg);font:600 12.5px var(--mono)}.s{fill:var(--muted);font:11.5px var(--sans)}
+.tag{fill:var(--accent);font:600 10.5px var(--sans);letter-spacing:.04em}.tagm{fill:var(--muted);font:600 10.5px var(--sans);letter-spacing:.04em}
+.e{stroke:var(--muted);stroke-width:1.3;fill:none}.ed{stroke:var(--muted);stroke-width:1.3;fill:none;stroke-dasharray:5 4}
+.el{fill:var(--muted);font:11px var(--sans)}.ah{fill:var(--muted)}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="card" x="0.5" y="0.5" width="899" height="299" rx="10"/>
+<rect class="frame" x="20" y="14" width="520" height="272" rx="8"/>
+<text class="t" x="34" y="36">the workflow</text><text class="tagm" x="526" y="35" text-anchor="end">THIS REPOSITORY</text>
+<rect class="stage" x="36" y="50" width="236" height="62" rx="8"/><text class="tm" x="50" y="75">planning-workflow/</text><text class="s" x="50" y="95">stage 1: idea to signed plan</text>
+<rect class="stage" x="288" y="50" width="236" height="62" rx="8"/><text class="tm" x="302" y="75">delivery-workflow/</text><text class="s" x="302" y="95">stage 2: plan to landed commits</text>
+<path class="e" d="M154,112 V134 H406 V112 M154,134 V158 M406,134 V158"/>
+<text class="el" x="280" y="128" text-anchor="middle">both stages use</text>
+<rect class="box" x="36" y="158" width="236" height="62" rx="8"/><text class="tm" x="50" y="183">contract/</text><text class="s" x="50" y="203">the plan's format, checks and hand-off</text>
+<rect class="box" x="288" y="158" width="236" height="62" rx="8"/><text class="tm" x="302" y="183">runner/</text><text class="s" x="302" y="203">starts and watches agent sessions</text>
+<rect class="box" x="36" y="232" width="488" height="40" rx="8"/><text class="tm" x="50" y="257">PILOT.md</text><text class="s" x="124" y="257">the pilot's card: which stage it works in, and when</text>
+<text class="el" x="578" y="24">a topic's state, outside it</text>
+<rect class="box" x="578" y="34" width="302" height="54" rx="8"/><text class="tm" x="592" y="56">&lt;topic&gt;/</text><text class="s" x="592" y="75">its settings, the plan, the ledger, gate records</text>
+<rect class="box" x="578" y="98" width="302" height="54" rx="8"/><text class="tm" x="592" y="120">&lt;repo&gt;-&lt;topic&gt;</text><text class="s" x="592" y="139">beside your repository: the topic branch</text>
+<rect class="box" x="578" y="162" width="302" height="54" rx="8"/><text class="tm" x="592" y="184">&lt;workflow&gt;-&lt;topic&gt;</text><text class="s" x="592" y="203">this repository, fixed for the topic</text>
+<rect class="box" x="578" y="226" width="302" height="60" rx="8"/><text class="t" x="592" y="248">this machine</text><text class="s" x="592" y="266">settings: ~/.config/workflows</text><text class="s" x="592" y="280">slots, tmux servers: ~/.local/state/workflows</text>
+<path class="e" marker-end="url(#a)" d="M540,61 H576"/>
+<path class="e" marker-end="url(#a)" d="M540,125 H576"/>
+<path class="e" marker-end="url(#a)" d="M540,189 H576"/>
+<path class="e" marker-end="url(#a)" d="M540,256 H576"/>
+</svg>

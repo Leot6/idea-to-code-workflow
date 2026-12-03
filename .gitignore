@@ -1,13 +1,6 @@
-# workflows/ deployment-layer ignore. The two workflow trees carry their own
-# .gitignore files (each ignores its own discussion/); this root file governs
-# only the deployment layer's own scratch space. /discussion/ is the A/B
-# review + planning scratch of the overhaul effort — deletable as a unit,
-# never referenced by either tree (the standalone/zero-dependency rulings).
+# Never committed: scratch, this machine's settings, private lists, session state.
 /discussion/
-
-# Local Claude Code settings (per-machine, never shared).
 .claude/settings.local.json
-
-# Private words the privacy scan refuses (privacy_scan.sh) — never committed:
-# a list of private names is itself private.
 .privacy-denylist
+.privacy-repos
+/.next_session_handoff.md

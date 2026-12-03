@@ -1,5 +1,6 @@
 #!/bin/sh
-# pre-commit — refuse a commit whose added lines or paths carry private data
-# (privacy_scan.sh at the repo root: built-in shapes + the local denylist).
-# Enabled by `git config core.hooksPath .githooks` (README, Repo conventions).
-exec "$(git rev-parse --show-toplevel)/privacy_scan.sh" --staged
+# pre-commit — refuse a commit whose added lines or paths, or whose author or
+# committer identity, carry private data (privacy_scan.sh --staged: built-in
+# shapes, the local denylist and the local private-repository list).
+# Enabled by `git config core.hooksPath .githooks` (AGENTS.md, The commit contract).
+exec "$(git rev-parse --show-toplevel)/privacy/privacy_scan.sh" --staged

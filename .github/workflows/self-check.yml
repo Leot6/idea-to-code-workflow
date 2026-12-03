@@ -1,6 +1,5 @@
-# Both workflow trees' self-checks on both supported hosts. The trees promise
-# Linux and macOS (delivery-workflow/runtime-docs/operations.md §9); this is
-# where that promise is re-proven on every change instead of once.
+# Every self-check on both supported hosts: the workflow promises Linux and
+# macOS, and this is where that promise is proven on every change.
 name: self-check
 
 on:
@@ -23,25 +22,24 @@ jobs:
 
       - name: Install dependencies (Ubuntu)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y tmux shellcheck
+        run: sudo apt-get update && sudo apt-get install -y tmux
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install bash tmux shellcheck
+          brew install bash tmux
           echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
 
-      # Built-in shapes only: a deployment's private denylist never reaches CI.
+      # Built-in shapes only: a deployment's private denylist and private
+      # repository list never reach CI.
       - name: privacy scan
-        run: |
-          bash privacy_scan.sh --self-test
-          bash privacy_scan.sh --all
+        run: bash privacy/privacy_scan.sh --all
 
       - name: commit messages
         run: |
           for c in $(git rev-list HEAD); do
             git log -1 --format=%B "$c" > "$RUNNER_TEMP/msg"
-            sh .githooks/commit-msg "$RUNNER_TEMP/msg" || { echo "in $c"; exit 1; }
+            COMMIT_MSG_WHOLE=1 sh .githooks/commit-msg "$RUNNER_TEMP/msg" || { echo "in $c"; exit 1; }
           done
 
       - name: Toolchain
@@ -56,11 +54,7 @@ jobs:
           git config --global user.email "self-check@example.invalid"
           git config --global init.defaultBranch main
 
-      - name: planning-workflow
-        run: bash planning-workflow/self-check/check.sh
-
-      - name: delivery-workflow
-        run: bash delivery-workflow/self-check/check.sh --jobs 4
-
-      - name: twin declarations
-        run: bash twin_diff.sh
+      # Every behavioral gate shares the local command and its one scheduler:
+      # privacy with every commit and tag, caps, the scheduler, contract, every stage section.
+      - name: self-checks
+        run: CI=1 bash tools/check_all.sh

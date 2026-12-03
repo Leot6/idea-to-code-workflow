@@ -1,0 +1,27 @@
+# defaults.kv — the runner's numbers. A key set in the machine configuration
+# (README.md) wins over the value here.
+
+# sessions that may run at once on one backend, across both stages and every
+# topic; parallel.<backend> in the machine configuration sets one backend's own
+parallel=3
+# seconds between two looks at a session at most: a turn's end is seen at once
+poll=15
+# seconds after its start within which a session's hooks must have reported,
+# and that a quiet session may show a screen its declaration does not know,
+# before its step fails
+heartbeat_fresh=120
+# percent of one core, over the real span between two samples, that counts as work
+cpu_busy_pct=25
+# seconds with neither a hook's report nor that much cpu before a step fails as idle
+idle_limit=1800
+# seconds a step may take, counted while the runner waits on it: not while it
+# waits out a quota limit or is handed back
+time_limit=18000
+# answers to declared dialogs in one session
+dialog_answers_max=5
+# seconds the CLI's own retries may show before the step is handed back as overloaded
+retry_wait=900
+# seconds the CLI's own quota-limit wait is followed before the step is handed back
+quota_wait=90000
+# the name of the runner's own tmux server
+tmux_socket=workflows

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# bark — a notification command the runner ships: it sends each notice to the
+# Bark app. Set notify.cmd=bark in runner.kv, and the runner finds it by name.
+# The push URL the app gives (https://api.day.app/<key>) is the first line of
+# bark.url beside runner.kv. The key in it is private: keep the file mode 600.
+# Called as
+#   bark <event> <message>
+# with NOTIFY_LEVEL page (a person is needed: time-sensitive) or info.
+# Exit: 0 Bark took it · 1 it did not · 2 nothing could be sent. Each but 0
+# says why on stderr.
+set -u
+event=${1:-event}; message=${2:-(no message)}
+f="${XDG_CONFIG_HOME:-$HOME/.config}/workflows/bark.url"
+url=$(head -1 "$f" 2>/dev/null)
+[ -n "$url" ] || { echo "bark: no push URL in $f" >&2; exit 2; }
+command -v curl > /dev/null || { echo "bark: curl is not installed" >&2; exit 2; }
+level=timeSensitive; [ "${NOTIFY_LEVEL:-page}" = info ] && level=active
+code=$(curl -s -m 8 -o /dev/null -w '%{http_code}' "${url%/}" \
+  --data-urlencode "title=workflows · $event" --data-urlencode "body=$message" \
+  --data-urlencode "group=workflows" --data-urlencode "level=$level") \
+  || { echo "bark: the push did not go out" >&2; exit 1; }
+[ "$code" = 200 ] || { echo "bark: Bark answered $code" >&2; exit 1; }

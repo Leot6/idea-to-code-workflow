@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 352" width="900" height="352" role="img" aria-label="Planning: the pilot and a verifier establish the facts; the pilot designs with your answers and drafts the plan; three new sessions review the draft, each asking one question, and a fourth reads it as its implementer would; the pilot responds; with the plan frozen, a closing round re-checks only what was found or changed; a program checks that nothing is left open; you sign. If the closing round still finds something, the pilot revises and it runs once more at most; still open after that, you choose: accept the review findings left, cut their scope, or one more round; a gap the execution read found is answered or cut, never accepted.">
+<title>Planning: the pilot and a verifier establish the facts; the pilot designs with your answers and drafts the plan; three new sessions review the draft, each asking one question, and a fourth reads it as its implementer would; the pilot responds; with the plan frozen, a closing round re-checks only what was found or changed; a program checks that nothing is left open; you sign. If the closing round still finds something, the pilot revises and it runs once more at most; still open after that, you choose: accept the review findings left, cut their scope, or one more round; a gap the execution read found is answered or cut, never accepted.</title>
+<style>
+:root{--bg:#f7f6f2;--fg:#1f2328;--muted:#57606a;--line:#d8d5cc;--card:#fff;--accent:#0b5fa5;--owner:#9a4a05;--owner-bg:#fbeedd;--sans:-apple-system,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--fg:#e6e9ee;--muted:#9aa4b2;--line:#2b323c;--card:#171c23;--accent:#5aa9ef;--owner:#f0a64b;--owner-bg:#33240f}}
+.card{fill:var(--card);stroke:var(--line)}.box{fill:var(--bg);stroke:var(--line);stroke-width:1.2}.frame{fill:none;stroke:var(--line);stroke-width:1.2}
+.stage{fill:var(--bg);stroke:var(--accent);stroke-width:1.6}.o-pill{fill:var(--owner-bg);stroke:var(--owner);stroke-width:1.1}
+.o-text{fill:var(--owner);font:600 11.5px var(--sans)}.o-tick{stroke:var(--owner);stroke-width:1.1;stroke-dasharray:2 3;fill:none}
+.t{fill:var(--fg);font:600 13.5px var(--sans)}.tm{fill:var(--fg);font:600 12.5px var(--mono)}.s{fill:var(--muted);font:11.5px var(--sans)}
+.tag{fill:var(--accent);font:600 10.5px var(--sans);letter-spacing:.04em}.tagm{fill:var(--muted);font:600 10.5px var(--sans);letter-spacing:.04em}
+.e{stroke:var(--muted);stroke-width:1.3;fill:none}.ed{stroke:var(--muted);stroke-width:1.3;fill:none;stroke-dasharray:5 4}
+.el{fill:var(--muted);font:11px var(--sans)}.ah{fill:var(--muted)}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="card" x="0.5" y="0.5" width="899" height="351" rx="10"/>
+<rect class="stage" x="20" y="44" width="180" height="70" rx="8"/>
+<text class="t" x="34" y="67">facts</text><text class="tag" x="186" y="66" text-anchor="end">PILOT + VERIFIER</text>
+<text class="s" x="34" y="86">the pilot lists code facts,</text><text class="s" x="34" y="102">a verifier re-runs each one</text>
+<rect class="o-pill" x="255" y="8" width="120" height="24" rx="12"/><text class="o-text" x="315" y="24" text-anchor="middle">answers briefs</text>
+<path class="o-tick" d="M315,32 V44"/>
+<rect class="stage" x="230" y="44" width="170" height="70" rx="8"/>
+<text class="t" x="244" y="67">design</text><text class="tag" x="386" y="66" text-anchor="end">PILOT</text>
+<text class="s" x="244" y="86">scope, choices and options,</text><text class="s" x="244" y="102">the list of commits</text>
+<rect class="stage" x="430" y="44" width="170" height="70" rx="8"/>
+<text class="t" x="444" y="67">draft</text><text class="tag" x="586" y="66" text-anchor="end">PILOT</text>
+<text class="s" x="444" y="86">the plan, part by part: what,</text><text class="s" x="444" y="102">why, and its proving check</text>
+<path class="e" marker-end="url(#a)" d="M200,79 H228"/>
+<path class="e" marker-end="url(#a)" d="M400,79 H428"/>
+<path class="e" marker-end="url(#a)" d="M600,79 H622"/>
+<rect class="frame" x="624" y="14" width="262" height="160" rx="8"/>
+<text class="t" x="638" y="36">review</text><text class="tag" x="872" y="35" text-anchor="end">4 NEW SESSIONS</text>
+<rect class="stage" x="634" y="44" width="242" height="28" rx="6"/><text class="tm" x="646" y="63">meta</text><text class="s" x="726" y="63">does it meet the need?</text>
+<rect class="stage" x="634" y="76" width="242" height="28" rx="6"/><text class="tm" x="646" y="95">red</text><text class="s" x="726" y="95">how could it fail in use?</text>
+<rect class="stage" x="634" y="108" width="242" height="28" rx="6"/><text class="tm" x="646" y="127">arch</text><text class="s" x="726" y="127">is the structure sound?</text>
+<rect class="stage" x="634" y="140" width="242" height="28" rx="6"/><text class="tm" x="646" y="159">execution</text><text class="s" x="726" y="159">can it be built as written?</text>
+<path class="e" marker-end="url(#a)" d="M755,174 V186 H110 V224"/>
+<text class="el" x="430" y="180" text-anchor="middle">the findings; those that block are answered</text>
+<rect class="stage" x="20" y="226" width="180" height="70" rx="8"/>
+<text class="t" x="34" y="249">respond</text><text class="tag" x="186" y="248" text-anchor="end">PILOT</text>
+<text class="s" x="34" y="268">change the plan, or</text><text class="s" x="34" y="284">rebut with evidence</text>
+<rect class="frame" x="220" y="204" width="390" height="102" rx="8"/>
+<text class="t" x="234" y="226">closing round</text><text class="tag" x="596" y="225" text-anchor="end">PLAN FROZEN · NEW SESSIONS</text>
+<rect class="stage" x="232" y="238" width="368" height="58" rx="6"/>
+<text class="t" x="244" y="262">re-read and execution read</text>
+<text class="s" x="244" y="280">only what was found or changed</text>
+<rect class="box" x="636" y="226" width="136" height="70" rx="8"/>
+<text class="t" x="650" y="249">count</text><text class="tagm" x="758" y="248" text-anchor="end">PROGRAM</text>
+<text class="s" x="650" y="268">what is still open;</text><text class="s" x="650" y="284">zero to sign</text>
+<rect class="o-pill" x="786" y="226" width="94" height="70" rx="8"/>
+<text class="o-text" x="800" y="249" style="font-size:13.5px">sign</text>
+<text class="o-text" x="800" y="268" style="font-weight:400">you read it</text><text class="o-text" x="800" y="284" style="font-weight:400">and sign</text>
+<path class="e" marker-end="url(#a)" d="M200,261 H218"/>
+<path class="e" marker-end="url(#a)" d="M610,261 H634"/>
+<path class="e" marker-end="url(#a)" d="M772,261 H784"/>
+<path class="ed" marker-end="url(#a)" d="M415,306 V334 H110 V298"/>
+<text class="el" x="262" y="328" text-anchor="middle">still open: revise, and one more round at most</text>
+</svg>

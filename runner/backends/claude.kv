@@ -1,0 +1,39 @@
+# claude — the declaration of one CLI: how a session is launched on it and
+# what its screen shows (README.md, "A backend's declaration").
+
+# One line, parsed by the pane's shell; the model is quoted, as its name may
+# hold characters the shell would expand. dontAsk refuses each tool not in
+# --allowedTools, which takes every word up to the next option. A session's
+# instructions are its inputs: it neither loads nor writes the auto memory
+# that every checkout of the product shares, a reviewer's included. It
+# compacts at about 350K tokens, 33K short of the window --autocompact sets: a
+# call reads its whole context. CLAUDE_CODE_AUTO_COMPACT_WINDOW, exported, wins.
+cmd.launch=cd {cwd} && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude --model "{model}" --effort {effort} --autocompact 383000 --permission-mode dontAsk --allowedTools "Read,Edit,Write,Bash" --add-dir {topic} --settings {hooks} {prompt}
+hooks=claude.hooks.json
+cmd.version=claude --version
+measured=2.1.334 (Claude Code)
+
+# The input line carries a no-break space on either side of its prompt
+# character, which [[:space:]] does not match under LC_ALL=C.
+sig.input_line=^[[:space:]\xC2\xA0]*❯
+sig.input_empty=^[[:space:]\xC2\xA0]*❯[[:space:]\xC2\xA0]*$
+# shown in the status line under the input line while a turn runs
+sig.working=esc to interrupt
+sig.retrying=(API connection error|overloaded_error|Retrying in)
+
+# A limit is taken from the CLI's own report that the API ended the turn
+# (its StopFailure hook), not from the screen, where no limit text was seen.
+# The overload text was measured on a live screen. Short on purpose: at 220
+# columns the full banner wraps across lines about one time in five.
+sig.overloaded=529 Overloaded
+
+# The trust question. Its wording and its preselected choice both changed
+# between builds, so its two states are declared apart, each by the line the
+# selection mark stands on: on "No, exit" the answer moves down first; on
+# "Yes" Enter confirms. The first one listed that matches is the one answered.
+# The directories a session opens are the workflow's own checkouts, which is
+# what makes answering for the owner acceptable at all.
+sig.dialog.trust_at_no=❯[[:space:]\xC2\xA0]*No, exit
+act.dialog.trust_at_no=Down Enter
+sig.dialog.trust=❯[[:space:]\xC2\xA0]*(1\. )?Yes, I trust this folder
+act.dialog.trust=Enter

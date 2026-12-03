@@ -1,0 +1,1 @@
+Before you end a turn, wait for every background command or sub-agent you started and collect its result, or stop it; leave no server or watcher running: this session is taken as finished when its turn ends.

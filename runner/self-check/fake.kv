@@ -1,0 +1,20 @@
+# The declaration of the stand-in CLI the self-check drives (fake-cli.sh).
+# The model names the scenario file. Like a real CLI it starts in its working
+# directory, and its line holds braces that are no placeholder.
+cmd.launch=cd {cwd} && bash {runner}/self-check/fake-cli.sh {runner} {session} {model} {prompt} '{trust_level="trusted"}'
+hooks=fake.hooks.json
+# the build the stand-in reports, and an older one this file was measured on
+cmd.version=echo fake-cli 1.0
+measured=fake-cli 0.9
+frame_settle=0.1
+sig.input_line=^>( |$)
+sig.input_empty=^> *$
+sig.working=^Working\.\.\.$
+sig.retrying=Retrying in
+sig.quota=quota used up
+sig.quota_wait=waiting for it to reset
+# the space is written as a byte, to see that a declaration's \xNN is read
+sig.overloaded=529\x20Overloaded
+sig.api=^the API failed
+sig.dialog.trust=Do you trust this folder
+act.dialog.trust=Enter

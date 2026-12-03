@@ -1,26 +1,54 @@
 #!/bin/sh
 # commit-msg — this repository's commit-message convention, and the privacy
 # scan over the message. Also run by CI on every pushed commit:
-#   .githooks/commit-msg <message-file>
+#   COMMIT_MSG_WHOLE=1 .githooks/commit-msg <message-file>
 #
-# Convention (README, Repo conventions):
+# Convention (AGENTS.md, The commit contract):
 #   subject  one line, at most 72 characters
 #   body     optional; after one blank line, at most 8 lines of at most 72
 #            characters — the what and the why; detail belongs in the tree
 #   no attribution trailers (Co-Authored-By, Claude-Session, Signed-off-by …):
 #   the author field is the attribution, and a session link is private.
+#
+# The message is read as git will keep it by privacy_scan.sh — ONE engine
+# (git's cleanup rule; its comment character from core.commentString where
+# git reads it — 2.45 and later — else core.commentChar, else `#`, an empty
+# value being one git itself refuses, `auto` reading the message whole; its
+# exact cut line followed by a comment line; scissors keeping the comment
+# lines above the cut; leading and trailing blank lines and, unless the
+# message is verbatim, each line's trailing whitespace). The scanner's header
+# carries the rule in full, with its one open boundary (a git holding the two
+# keys as one variable resolves them by file order, which no git of 2.45 or
+# later has yet been met to show). This hook counts characters on that kept
+# set.
+
 MSG=${1:?usage: commit-msg <message-file>}
 ROOT=$(git rev-parse --show-toplevel) || exit 1
 
-"$ROOT/privacy_scan.sh" --message "$MSG" || exit 1
+"$ROOT/privacy/privacy_scan.sh" --message "$MSG" || exit 1
 
+# The kept set is consumed as a FILE, never via $( ): command substitution
+# strips trailing newlines, which would hide kept_lines' own drop of the
+# trailing blank lines.
+KEPTF=$(mktemp "${TMPDIR:-/tmp}/commit-msg-kept.XXXXXX") || exit 1
+trap 'rm -f "$KEPTF"' EXIT
+"$ROOT/privacy/privacy_scan.sh" --message-lines "$MSG" > "$KEPTF" || {
+  echo "commit-msg: the message could not be read as git will keep it" >&2
+  exit 1
+}
 perl -CSD -e '
-  my @l = grep { !/^#/ } map { chomp; $_ } <STDIN>;
-  pop @l while @l && $l[-1] =~ /^\s*$/;
+  my @l = <STDIN>; chomp @l;
   my @bad;
   my $subject = $l[0] // "";
   push @bad, "empty subject" if $subject =~ /^\s*$/;
   push @bad, sprintf("subject is %d characters (max 72)", length $subject) if length $subject > 72;
+  # The subject carries the same trailers — with two deliberate omissions:
+  # bare `Session` and the `Claude-<word>:` prefix form are conventional
+  # subject prefixes ("session: …", "claude-code: …"), never trailers; the
+  # header-named Claude-Session trailer is refused literally. The body check
+  # below keeps the wider alternation (a body line has no prefix convention).
+  push @bad, "attribution trailer in subject: $1 (the author field is the attribution)"
+    if $subject =~ /^([a-z-]*(Co-Authored-By|Signed-off-by|Generated[- ]with|Claude-Session)[a-z-]*):/i;
   my @body = @l[1 .. $#l];
   if (@body) {
     push @bad, "line 2 must be blank (subject, blank line, body)" if $body[0] ne "";
@@ -30,9 +58,9 @@ perl -CSD -e '
       push @bad, sprintf("body line %d is %d characters (max 72)", $i + 1, length $body[$i])
         if length $body[$i] > 72;
       push @bad, "attribution trailer: $1 (the author field is the attribution)"
-        if $body[$i] =~ /^([A-Za-z-]*(Co-Authored-By|Signed-off-by|Session|Generated[- ]with)[A-Za-z-]*):/i
-        || $body[$i] =~ /^(Claude-[A-Za-z-]+):/i;
+        if $body[$i] =~ /^([a-z-]*(Co-Authored-By|Signed-off-by|Session|Generated[- ]with)[a-z-]*):/i
+        || $body[$i] =~ /^(Claude-[a-z-]+):/i;
     }
   }
   if (@bad) { print STDERR "commit-msg: $_\n" for @bad; exit 1 }
-' < "$MSG"
+' < "$KEPTF"

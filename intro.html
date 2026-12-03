@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idea-to-Code Workflow</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --fg: #1f2328; --muted: #57606a; --line: #d8d5cc;
+    --accent: #0b5fa5; --code-bg: #eeece6;
+    --sans: -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --fg: #e6e9ee; --muted: #9aa4b2; --line: #2b323c;
+      --accent: #5aa9ef; --code-bg: #1f262f; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 var(--sans); }
+  main { max-width: 920px; margin: 0 auto; padding-block: 32px 72px;
+         padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  h1 { font-size: 15px; line-height: 1.2; margin: 0 0 14px; color: var(--accent); letter-spacing: .02em; }
+  .hero, h2, h3 { text-wrap: balance; }
+  p, li, figcaption { text-wrap: pretty; }
+  .hero { font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -0.015em; margin: 0 0 14px; }
+  .tag { font-size: 21px; line-height: 1.35; font-weight: 600; text-wrap: balance; margin: -4px 0 16px; }
+  h2 { font-size: 23px; line-height: 1.25; margin: 56px 0 6px; padding-top: 18px; border-top: 1px solid var(--line); letter-spacing: -0.01em; }
+  h3 { font-size: 17px; line-height: 1.35; margin: 0; }
+  p { margin: 8px 0; }
+  .lead { font-size: 18px; line-height: 1.55; margin: 0; }
+  .muted { color: var(--muted); }
+  code { font-family: var(--mono); font-size: 13px; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+
+  .grid { display: grid; gap: 18px 36px; margin: 14px 0; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
+  .grid > div { min-width: 0; }
+  .grid b { display: block; margin-bottom: 2px; }
+  .grid p, .sec p { margin: 0; }
+  .grid.three { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+  .step { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 8px; }
+  ol.start, ul.list { padding-left: 22px; margin: 12px 0; } ol.start li, ul.list li { margin: 6px 0; }
+  .flow { font-size: 16px; line-height: 1.7; }
+  .flow b { white-space: nowrap; }
+
+  /* heading on the left, its paragraph on the right */
+  .sec { display: grid; grid-template-columns: minmax(0, 230px) minmax(0, 1fr); gap: 4px 36px; align-items: baseline; margin: 30px 0 10px; }
+  @media (max-width: 640px) { .sec { grid-template-columns: minmax(0, 1fr); } }
+
+  figure { margin: 16px 0 6px; }
+  .fig { overflow-x: auto; }
+  .fig img { display: block; width: 100%; min-width: 760px; height: auto; }
+  figcaption { color: var(--muted); font-size: 13.5px; margin-top: 8px; }
+
+  pre { background: var(--code-bg); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: 12.5px/1.5 var(--mono); margin: 10px 0; }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Idea-to-Code Workflow</h1>
+<p class="hero">You focus on the core logic. Agents plan the details and write the code.</p>
+<p class="tag">Claude Code and Codex work together, with no hand-offs by you.</p>
+<p class="lead">Built for larger feature changes. Independent agents review the plan from three angles,
+automatically. Then agents code for hours, unattended, with every commit checked and reviewed. No code reaches
+your main branch without your approval.</p>
+<figure>
+  <div class="fig"><img src="figures/path.svg" alt="The path of one change: you talk to the pilot, which writes the plan with you in planning and launches and watches delivery; delivery turns the signed plan into reviewed commits on a topic branch, fast-forwarded onto your branch when you approve; if the plan has to change, it goes back to planning. You push."></div>
+  <figcaption>You talk to one agent, the pilot. Amber marks where you decide.</figcaption>
+</figure>
+
+<h2>Why not just ask an agent?</h2>
+<p>For a small fix, you should. On a larger feature, one long session tends to go wrong in four ways:</p>
+<ul class="list">
+  <li>It builds what it understood, not what you meant.</li>
+  <li>It asks you about trivia but makes the big calls alone.</li>
+  <li>It checks its own work in the same context, so it tends to miss its own mistakes.</li>
+  <li>Once its context window fills up, it forgets earlier decisions.</li>
+</ul>
+<p>The workflow is built around these four.</p>
+
+<h2>How it works</h2>
+
+<div class="sec"><h3><span class="step">1</span>Plan first, reviewed automatically</h3>
+<p>Limited context makes plans contradict themselves or misread existing interfaces. Independent agents verify
+every fact and review the plan from three angles. Ordinary problems they find are fixed automatically, until the
+plan is consistent and ready to implement. Only the core questions come to you.</p></div>
+<figure>
+  <div class="fig"><img src="figures/planning.svg" alt="Planning: the pilot and a verifier establish the facts; the pilot designs with your answers and drafts the plan; three new sessions review the draft and a fourth reads it as its implementer would; the pilot responds; with the plan frozen, a closing round re-checks only what was found or changed; a program counts what is open; you sign."></div>
+  <figcaption>After two closing rounds, accept remaining review findings, answer execution gaps, cut their scope,
+  or run one more round.</figcaption>
+</figure>
+
+<div class="sec"><h3><span class="step">2</span>Build unattended, every commit reviewed</h3>
+<p>Agents implement the plan; every commit must pass your build and tests. An independent agent reviews the
+commits during the build, not after it. Problems are fixed automatically where they appear, before the rest of
+the plan builds on them.</p></div>
+<figure>
+  <div class="fig"><img src="figures/slice.svg" alt="One part of the plan: one session makes its commits and runs the checks after each; a program verifies commits and check records; a new reviewer session reads the result; when it passes, the part is recorded as done in the ledger. A red check goes back to the same session, twice at most; blocking findings go back once, and a new session reviews the fix. Still red, still blocking, blocked, or with a plan that has to change, the run pauses."></div>
+  <figcaption>A failing check goes back to the agent that wrote the code. If fixes run out, the run pauses for your
+  decision.</figcaption>
+</figure>
+
+<div class="sec"><h3><span class="step">3</span>Land on your approval</h3>
+<p>Finally, the work is rebased onto your branch's latest commit and your final checks run. Your branch is
+fast-forwarded only after you approve the landing report. Pushing stays with you.</p></div>
+
+<h2>One model writes, another reviews</h2>
+<p>A reviewer that shares the author's context or model tends to share its blind spots.</p>
+<div class="grid three">
+  <div><b>A fresh context</b>
+    <p>Every review runs in a new session, without the author's conversation, so that context cannot sway it.</p></div>
+  <div><b>A different model</b>
+    <p>Each role can use its own model, such as Claude implementing and Codex reviewing.</p></div>
+  <div><b>No manual hand-offs</b>
+    <p>The workflow starts every review and routes the findings back to the author.</p></div>
+</div>
+
+<h2>Working with it</h2>
+<div class="grid">
+  <div><b>Resumes after interruptions</b>
+    <p>Every step is recorded on disk as it happens. After a crash, a quota limit or a reboot, the run resumes
+    where it stopped.</p></div>
+  <div><b>Change course mid-run</b>
+    <p>If the plan must change, it returns to planning for your signature; completed work is kept. You can also
+    redo the work from any point onward.</p></div>
+</div>
+
+<h2>What a run looks like</h2>
+<p>Each stage has a live panel, opened with one command the pilot gives you. Here is delivery's, waiting for your
+ruling on slice 04, the fourth part of the plan:</p>
+<pre>⏸ PARKED — needs you                                               12m ago
+  next      launch.sh rule ~/topics/topic-a --text '…'
+  slices    01✓ 02✓ 03✓ 04▶ 05○ 06○ 07○ (3 done · 1 under way · 3 to do)
+  steps     implement✓ gates✓ review○ fix✓ · reviews 2 · commits 3 of 3
+  slice     work 1h51m · down 12m</pre>
+
+<h2>Your part</h2>
+<p class="flow"><b>Describe the idea</b> → <b>choose the settings</b> → <b>answer the briefs</b> → <b>sign the
+plan</b> → <b>rule on pauses</b> → <b>approve the landing</b> → <b>push</b>.</p>
+<p>Everything else runs on its own. You get a signed plan, commits that passed your checks and an independent
+review, and a ledger of every step.</p>
+
+<h2>Get started</h2>
+<div class="grid">
+  <div><b>What you need</b>
+    <p>bash 4.4+, git, tmux 2.9+ and perl; Claude Code or Codex. It runs on Linux and macOS.</p></div>
+  <div><b>Once per machine</b>
+    <p>Set <code>notify.cmd</code> in <code>~/.config/workflows/runner.kv</code> to a command that reaches you, so a
+    paused run can tell you. For the Bark app, it is <code>notify.cmd=bark</code>. Up to three agents run at once on each CLI.</p></div>
+  <div><b>Good to know</b>
+    <p>Agents run without permission prompts: they edit files and run any command. They work in separate checkouts
+    beside your repository, so yours stays free. Your checks see only <code>HOME</code> and <code>PATH</code>, and
+    paths can't contain spaces.</p></div>
+  <div><b>Quota limits</b>
+    <p>With the CLI settings shipped here, a quota limit pauses the run until the pilot or you restart it.</p></div>
+</div>
+<ol class="start">
+  <li>Make a directory for the change, named with letters, digits, <code>-</code> and <code>_</code>.</li>
+  <li>Open your agent CLI in it and send one line, where <code>&lt;path&gt;</code> is your clone of this repository:
+<pre>read &lt;path&gt;/PILOT.md — pilot topic &lt;topic directory&gt;: &lt;the idea in a paragraph, or a document's path&gt;</pre></li>
+  <li>Set up <code>topic.kv</code> with the pilot: the repository, branches, checks, and a CLI, model and reasoning effort for each role.
+  It then gives you the command that opens the planning panel.</li>
+  <li>Answer its briefs and sign the plan. The pilot launches the build, gives you the delivery panel's command and
+  offers a fresh start. Send the same line without the idea, and leave that session open while the build runs.</li>
+  <li>Read the landing report, approve, and push.</li>
+</ol>
+<p class="muted">To drive delivery yourself, <a href="delivery-workflow/protocol.md"><code>delivery-workflow/protocol.md</code></a>
+lists every command. To drop a topic: stop it, end its sessions with <code>runner/run.sh stop</code>, and remove its
+checkouts and branch.</p>
+
+<h2>Under the hood</h2>
+<p>Each agent is an interactive CLI session in tmux; you can attach and watch it work. The workflow is plain
+bash and stores nothing about your topics: each topic's state lives in its own directory. Each topic runs on its
+own copy of the workflow, updated only when you adopt a new release.</p>
+<figure>
+  <div class="fig"><img src="figures/layout.svg" alt="The workflow is four directories and a card: the two stages, planning-workflow and delivery-workflow; contract and runner, which both use; and PILOT.md. A topic's state lives outside it: its directory, a checkout of your repository on the topic branch, the topic's own checkout of the workflow, and this machine's settings and state."></div>
+  <figcaption>Planning and delivery never call each other. They share <code>contract/</code> (the plan's format)
+  and <code>runner/</code> (agent sessions), and keep all state outside this repository.</figcaption>
+</figure>
+
+<footer>The details, and what each part guarantees, are in the Markdown documents that
+<a href="README.md"><code>README.md</code></a> lists, starting with <a href="WORKFLOW.md"><code>WORKFLOW.md</code></a>.</footer>
+
+</main>
+</body>
+</html>

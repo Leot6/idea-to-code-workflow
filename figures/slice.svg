@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320" width="900" height="320" role="img" aria-label="One part of the plan: one session makes its commits and runs the checks after each; a program verifies commits and check records; a new reviewer session reads the result; when it passes, the part is recorded as done in the ledger. A red check goes back to the same session, twice at most; blocking findings go back to it once, and a new session reviews the fix. Still red, still blocking, blocked, or with a plan that must change, the run pauses: the pilot settles it or brings it to you.">
+<title>One part of the plan: one session makes its commits and runs the checks after each; a program verifies commits and check records; a new reviewer session reads the result; when it passes, the part is recorded as done in the ledger. A red check goes back to the same session, twice at most; blocking findings go back to it once, and a new session reviews the fix. Still red, still blocking, blocked, or with a plan that must change, the run pauses: the pilot settles it or brings it to you.</title>
+<style>
+:root{--bg:#f7f6f2;--fg:#1f2328;--muted:#57606a;--line:#d8d5cc;--card:#fff;--accent:#0b5fa5;--owner:#9a4a05;--owner-bg:#fbeedd;--sans:-apple-system,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--fg:#e6e9ee;--muted:#9aa4b2;--line:#2b323c;--card:#171c23;--accent:#5aa9ef;--owner:#f0a64b;--owner-bg:#33240f}}
+.card{fill:var(--card);stroke:var(--line)}.box{fill:var(--bg);stroke:var(--line);stroke-width:1.2}.frame{fill:none;stroke:var(--line);stroke-width:1.2}
+.stage{fill:var(--bg);stroke:var(--accent);stroke-width:1.6}.o-pill{fill:var(--owner-bg);stroke:var(--owner);stroke-width:1.1}
+.o-text{fill:var(--owner);font:600 11.5px var(--sans)}.o-tick{stroke:var(--owner);stroke-width:1.1;stroke-dasharray:2 3;fill:none}
+.t{fill:var(--fg);font:600 13.5px var(--sans)}.tm{fill:var(--fg);font:600 12.5px var(--mono)}.s{fill:var(--muted);font:11.5px var(--sans)}
+.tag{fill:var(--accent);font:600 10.5px var(--sans);letter-spacing:.04em}.tagm{fill:var(--muted);font:600 10.5px var(--sans);letter-spacing:.04em}
+.e{stroke:var(--muted);stroke-width:1.3;fill:none}.ed{stroke:var(--muted);stroke-width:1.3;fill:none;stroke-dasharray:5 4}
+.el{fill:var(--muted);font:11px var(--sans)}.ah{fill:var(--muted)}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="card" x="0.5" y="0.5" width="899" height="319" rx="10"/>
+<g transform="translate(0,28)">
+<rect class="stage" x="20" y="36" width="190" height="70" rx="8"/>
+<text class="t" x="34" y="59">implement</text><text class="tag" x="196" y="58" text-anchor="end">ONE SESSION</text>
+<text class="s" x="34" y="78">one commit at a time:</text><text class="s" x="34" y="94">commit, run the checks, next</text>
+<rect class="box" x="262" y="36" width="200" height="70" rx="8"/>
+<text class="t" x="276" y="59">verify</text><text class="tagm" x="448" y="58" text-anchor="end">PROGRAM</text>
+<text class="s" x="276" y="78">commits present · tree clean</text><text class="s" x="276" y="94">a green check record per commit</text>
+<rect class="stage" x="514" y="36" width="190" height="70" rx="8"/>
+<text class="t" x="528" y="59">review</text><text class="tag" x="690" y="58" text-anchor="end">NEW SESSION</text>
+<text class="s" x="528" y="78">reads the whole repository,</text><text class="s" x="528" y="94">not only the diff</text>
+<rect class="box" x="756" y="36" width="124" height="70" rx="8"/>
+<text class="t" x="770" y="59">done</text>
+<text class="s" x="770" y="78">recorded in the</text><text class="s" x="770" y="94">ledger</text>
+<path class="e" marker-end="url(#a)" d="M210,71 H260"/><text class="el" x="235" y="63" text-anchor="middle">done</text>
+<path class="e" marker-end="url(#a)" d="M462,71 H512"/><text class="el" x="487" y="63" text-anchor="middle">green</text>
+<path class="e" marker-end="url(#a)" d="M704,71 H754"/><text class="el" x="729" y="63" text-anchor="middle">passes</text>
+<path class="ed" marker-end="url(#a)" d="M600,36 V12 H110 V34"/>
+<text class="el" x="355" y="6" text-anchor="middle">blocking findings: the same session fixes, and a new session reviews again</text>
+<path class="ed" marker-end="url(#a)" d="M362,106 V146 H160 V108"/>
+<text class="el" x="261" y="140" text-anchor="middle">red: the same session fixes</text>
+<rect class="o-pill" x="380" y="214" width="500" height="56" rx="8"/>
+<text class="o-text" x="394" y="237" style="font-size:13.5px">paused</text>
+<text class="o-text" x="394" y="256" style="font-weight:400">the pilot or you rule; or back to planning</text>
+<path class="e" marker-end="url(#a)" d="M430,106 V212"/><text class="el" x="438" y="166">still red after two fixes</text>
+<path class="e" marker-end="url(#a)" d="M660,106 V212"/><text class="el" x="668" y="152">second review still blocks,</text><text class="el" x="668" y="166">or the plan must change</text>
+<path class="e" marker-end="url(#a)" d="M60,106 V242 H378"/><text class="el" x="72" y="236">blocked, or the plan must change</text>
+</g>
+</svg>

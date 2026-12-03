@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} prompt" }] }],
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} tool" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} stop" }] }],
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} stopfail" }] }],
+    "PreCompact": [{ "hooks": [{ "type": "command", "command": "{RUNNER}/hooks/event.sh {SESSION} compact" }] }]
+  }
+}

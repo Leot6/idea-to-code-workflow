@@ -1,0 +1,23 @@
+# codex — the declaration of one CLI (README.md, "A backend's declaration").
+#
+# A session is launched from its own directory, which it is told to trust, and
+# is given the checkout as an extra directory, so nothing is written into the
+# checkout. Its hooks come from that directory's .codex/hooks.json (they could
+# also be passed with -c hooks.<event>=…). A typed line's Enter submits it
+# instead of joining a paste. It compacts at 250K tokens at most, short of the
+# 272K above which a request is priced higher.
+cmd.launch=mkdir -p {session}/.codex && cp {hooks} {session}/.codex/hooks.json && cd {session} && codex --dangerously-bypass-hook-trust --model "{model}" -c model_reasoning_effort={effort} -c model_auto_compact_token_limit=250000 --sandbox danger-full-access --ask-for-approval never -c 'projects={"{session}"={trust_level="trusted"}}' -c disable_paste_burst=true --add-dir {cwd} --add-dir {topic} {prompt}
+hooks=codex.hooks.json
+cmd.version=codex --version
+measured=codex-cli 0.153.4
+
+sig.input_line=^[[:space:]]*›
+sig.input_empty=^[[:space:]]*›[[:space:]]*$
+# drawn in the last line with text above the input line; its timer stands
+# still while a background terminal runs, so the text is what tells. Declared
+# as the whole line is drawn: what the session printed last stands in the
+# same place when it is idle
+sig.working=^\xE2\x80\xA2 Working \([0-9].*esc to interrupt
+sig.retrying=(Reconnecting|Stream disconnected|error sending request)
+# an API error the CLI shows only here, as the JSON it got back
+sig.api=^\xE2\x96\xA0 \{"detail":

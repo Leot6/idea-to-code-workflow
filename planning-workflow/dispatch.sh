@@ -40,6 +40,7 @@ esac
 out=$(bash "$WF_ROOT/contract/plan_check.sh" topic "$TOPIC" planning 2>&1) || { printf '%s\n' "$out" >&2; exit 2; }
 kv_load "$TOPIC/topic.kv"
 amendment
+records_init
 if [ -n "$LENS" ]; then
   if [ -n "$AMEND" ]; then [ "$LENS" = diff ] || die "in an amendment the one lens is diff"; ROLE=meta
   else case $LENS in meta|red|arch) ROLE=$LENS ;; *) die "the lenses are meta, red and arch" ;; esac; fi
@@ -47,15 +48,26 @@ fi
 [ -d "$TOPIC/plan" ] || die "no plan directory: $TOPIC/plan"
 HASH=$(plan_hash "$TOPIC/plan") || die "cannot hash $TOPIC/plan"
 
-# the session works in the review checkout of the product repository; nothing
-# is sent while a pin does not hold (protocol.md, "Sessions")
-CWD=""; PINS=""
+# the session works in a review checkout of the product repository; nothing
+# is sent while a pin does not hold (protocol.md, "Sessions"). In an amendment
+# it works where the topic branch stands, and nothing is sent until a pin
+# stands there: the pin tip once the branch has commits of its own, a pin on
+# the target's side while it has none ("Amendment")
+CWD=""; PINS=""; REPO_DIR=$(common_dir "${KV[repo]}")
 while IFS=$'\t' read -r name path sha; do
   [ "$(git -C "$path" rev-parse HEAD 2>/dev/null)" = "$sha" ] && [ -z "$(git -C "$path" status --porcelain --untracked-files=no 2>/dev/null)" ] \
     || die "pin $name: its checkout $path is not at $sha or has changed tracked files; put it back first"
-  PINS+="$name: $path at $sha"$'\n'
-  [ -n "$CWD" ] || [ "$(common_dir "$path")" != "$(common_dir "${KV[repo]}")" ] || CWD=$path
+  mark=""
+  if [ -z "$CWD" ] && [ "$(common_dir "$path")" = "$REPO_DIR" ]; then
+    if [ -z "$AMEND" ]; then CWD=$path
+    elif [ "$sha" = "$TIP" ] && { [ "$name" = tip ] || [ "$TIP" = "$BASE" ]; }; then
+      CWD=$path; mark=", the topic branch as it stands: what is not yet built starts from this code"
+    fi
+  fi
+  PINS+="$name: $path at $sha$mark"$'\n'
 done < <([ -f "$TOPIC/plan/pins" ] && rows_good "$TOPIC/plan/pins" 3)
+[ -n "$CWD" ] || [ -z "$AMEND" ] || [ "$TIP" != "$BASE" ] || die "no pin of the product repository stands at $TIP, where the topic branch stands: move the pin there (contract/anchor.sh repin)"
+[ -n "$CWD" ] || [ -z "$AMEND" ] || die "the pin tip does not stand at $TIP, where the topic branch stands: record a review checkout of the product repository there as the pin tip (contract/anchor.sh pin), or move the pin there (anchor.sh repin)"
 [ -n "$CWD" ] || die "no pin is a checkout of the product repository; record one with contract/anchor.sh pin"
 
 declare -A SLOT=(
@@ -65,13 +77,15 @@ declare -A SLOT=(
   [MAX_COMMITS]=${KV[slice.max_commits]:-8} [MAX_LINES]=${KV[slice.max_diff_lines]:-2500} [MAX_FILES]=${KV[slice.max_files]:-30}
   [RULES]=${KV[rules]:-"(the project declares none)"}
 )
-[ -z "$LENS" ] || SLOT[NEXT]=$(next_number "$TOPIC" "$LENS")
+[ -z "$LENS" ] || SLOT[NEXT]=$(next_number "$LENS")
 PROMPT="$HERE/prompts/$KIND.md"; ASSIGNED=""
 case $KIND in
   verify)
+    fps=$(fact_fps "$TOPIC") || die "cannot make a temporary directory"
     for id in "$@"; do
-      row=$(row_of "$TOPIC/planning/facts.md" F "$id") || die "planning/facts.md has no row $id"
-      fp=$(fact_fp "$TOPIC" "$row") || die "fact $id lists an anchor that is not registered or cannot be read"
+      fp=$(awk -F'\t' -v x="$id" '$1 == (x "") { print $2; exit }' <<< "$fps")
+      [ -n "$fp" ] || die "planning/facts.md has no row $id"
+      [ "$fp" != - ] || die "fact $id lists an anchor that is not registered or cannot be read"
       ASSIGNED+="$id"$'\t'"$fp"$'\n'
     done
     SLOT[ROWS]="$*" ;;
@@ -84,7 +98,7 @@ case $KIND in
     fi ;;
   reread)
     # what the lens last read, and its findings that block or cannot be read
-    last=$({ sessions "$TOPIC" review "$LENS"; sessions "$TOPIC" reread "$LENS"; } | while IFS= read -r d; do
+    last=$({ sessions review "$LENS"; sessions reread "$LENS"; } | while IFS= read -r d; do
              printf '%s\t%s\n' "$(kvf "$d/dispatch.kv" t)" "$d"; done | sort -t "$(printf '\t')" -k1,1n | tail -1 | cut -f2)
     [ -n "$last" ] || die "the $LENS lens has no review to re-read from"
     SLOT[BASELINE]="$last/plan.read"
@@ -96,10 +110,10 @@ case $KIND in
     esac
     list=""                                        # those still open: a closed one is not judged again
     while IFS=$'\t' read -r id state d why; do
-      [ -n "$id" ] && [ "$state" != note ] && ! closed_by "$LENS" "$id" > /dev/null || continue
+      [ -n "$id" ] && [ "$state" != note ] && ! closed_by "$LENS" "$id" || continue
       f="$d/findings/$id.md"; [ -f "$f" ] || f="$d/result.kv, the line finding.$id"
       list+="$f${why:+  (as written it cannot be read: $why; it counts as blocking)}"$'\n'
-    done < <(findings "$TOPIC" "$LENS")
+    done < <(findings "$LENS")
     list=${list%$'\n'}
     SLOT[FINDINGS]=${list:-"(none: you are here because the plan changed in a part you answer for)"} ;;
   execution)
@@ -116,11 +130,11 @@ case $KIND in
     # gates changed since, a walk of it whole; and the gaps that walk filed under it
     earlier=""
     while IFS= read -r id; do
-      last=""; while IFS= read -r d; do [ -n "$d" ] && grep -qxF -- "$id" "$d/assigned" 2>/dev/null && read_ok "$d" && last=$d; done <<< "$WALKS"
+      last=""; while IFS= read -r d; do [ -n "$d" ] && [[ ${W_HAS[$d]} == *$'\n'"$id"$'\n'* ]] && [ -n "${W_READ[$d]:-}" ] && last=$d; done <<< "$WALKS"
       [ -n "$last" ] || continue
       if [ "$(sed -n 's/^inputs=//p' "$last/dispatch.kv")" = "$INPUTS" ]; then earlier+="- $id: compare with $last/plan.read"$'\n'
       else earlier+="- $id: walk it whole: the project's rules or gates changed since its last walk"$'\n'; fi
-      for f in "$last"/gaps/*; do [ ! -e "$f" ] || [ "$(gap_slice "$f")" != "$id" ] || earlier+="  - $f"$'\n'; done
+      for f in "$last"/gaps/*; do [ -e "$f" ] || continue; gap_slice "$f"; [ "$REPLY" != "$id" ] || earlier+="  - $f"$'\n'; done
     done <<< "${ASSIGNED%$'\n'}"
     SLOT[EARLIER]=${earlier:-"(none: each is walked for the first time)"}; SLOT[EARLIER]=${SLOT[EARLIER]%$'\n'}
     gates=""; for k in "${KV_ORDER[@]}"; do case $k in gate.*) gates+="$k: ${KV[$k]}"$'\n' ;; esac; done

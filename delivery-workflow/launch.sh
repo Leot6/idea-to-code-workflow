@@ -28,12 +28,13 @@ D="$TOPIC/delivery"; P="$D/park"
 
 alive() { supervised "$TOPIC"; }
 parked() { [ -f "$P" ] && [ "$(kvf "$P" resolved)" = 0 ]; }
+signed() { local out; out=$(bash "$WF_ROOT/contract/plan_check.sh" converged "$TOPIC" 2>&1) || refuse "the plan is not the one the owner signed (plan.converged):"$'\n'"$out"; }
 
 start_checks() { # [<1: plan.amend stands for a cause outside the topic, ruled on>]
   local out co br extra k
   for t in git tmux perl; do command -v "$t" > /dev/null || refuse "$t is not installed"; done
   out=$(bash "$WF_ROOT/contract/plan_check.sh" topic "$TOPIC" delivery 2>&1) || refuse "topic.kv is not valid for delivery:"$'\n'"$out"
-  out=$(bash "$WF_ROOT/contract/plan_check.sh" converged "$TOPIC" 2>&1) || refuse "the plan is not the one the owner signed (plan.converged):"$'\n'"$out"
+  signed
   [ ! -f "$TOPIC/plan.amend" ] || [ -n "${1:-}" ] || refuse "plan.amend is waiting for planning: amend the plan and converge it again first"
   kv_load "$TOPIC/topic.kv"
   # each backend a role runs on, a slice's own included, can start a session here
@@ -107,8 +108,6 @@ cmd_launch() {
     git -C "$WF_ROOT" rev-parse -q --verify HEAD > /dev/null || refuse "the workflow is not a git checkout; launch it with --in-place"
     bash "$WF_ROOT/contract/workflow.sh" "$TOPIC" --check ${adopt:+--adopt} > /dev/null || exit 1
     [ -z "$adopt" ] || [ -z "$(tmux_sessions)" ] || refuse "sessions of this topic are still alive and run hooks from $(kvf "$D/workflow" path): launch without --adopt to let them finish and stop the topic then, or end them with $(kvf "$D/workflow" path)/runner/run.sh stop (that step is then failed and done again)"
-    [ -z "$adopt" ] || ! complete "$D/ledger.tsv" | awk -F'\t' '$2 == "session" && $3 != "land" && !/\top=/ { x = 1 } END { exit !x }' \
-      || refuse "this topic's ledger is from before every step carried its key (op=): it finishes on the version it runs"
   fi
   ! alive || { kill "$(kvf "$D/supervisor" pid)" 2>/dev/null; sleep 1; }   # one that only repeats a park's notice gives way
   [ -z "$outside" ] || { rm -f "$TOPIC/plan.amend"; echo "$PROG: the cause was outside the topic: the landing starts again from aligning with the target"; }
@@ -216,6 +215,7 @@ cmd_ack() {
 cmd_land() {
   fold_load; [ -n "${F[awaiting]}" ] && ! parked && ! alive && [ ! -e "$D/amend" ] && [ ! -e "$D/redo" ] \
     || refuse "the topic is not waiting for approval: launch.sh status $TOPIC"
+  signed
   printf 't=%s\n' "$(date +%s)" > "$D/approved"
   supervise
   echo "$PROG: approved; the conductor lands the topic"
@@ -239,7 +239,7 @@ land_report() {
   echo "rebases: $r$( [ "$r" -eq 0 ] || echo ", a session resolving conflicts in $n of them")"
   [ ! -s "$D/land-anchors" ] || { echo "code the plan rests on that changed on the target:"; sed 's/^/  /' "$D/land-anchors"; }
   echo "notes the reviews left:"; for f in "$D"/sessions/*-reviewer-*/findings/*.md; do [ -e "$f" ] && [ "$(hdr "$f" class | sed -n 1p)" = note ] && echo "  $(hdr "$f" title | sed -n 1p) ($f)"; done
-  echo "fixes of rule findings, not reviewed again:"; awk -F'\t' '$2 == "fix" && /blocking=no/ { print "  " ($3 == "land" ? "the landing" : "slice " $3) ", after " substr($6, 7) }' <<< "$l"
+  echo "fixes of rule findings and notes, not reviewed again:"; awk -F'\t' '$2 == "fix" && /blocking=no/ { print "  " ($3 == "land" ? "the landing" : "slice " $3) ", after " substr($6, 7) }' <<< "$l"
   echo "blocking findings the owner accepted:"
   awk -F'\t' '$2 == "accepted" { print $3 "\t" $0 }' <<< "$l" | while IFS=$'\t' read -r slice r; do
     for f in "$D/sessions/$(field "$r" review)"/findings/*.md; do [ -e "$f" ] && [ "$(hdr "$f" class | sed -n 1p)" = blocking ] && echo "  slice $slice: $(hdr "$f" title | sed -n 1p) ($f)"; done

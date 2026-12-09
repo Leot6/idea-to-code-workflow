@@ -273,8 +273,7 @@ cmd_status() {
   done < <({ tmux -L "$(cfg tmux_socket)" list-sessions -F '#{socket_path}' 2>/dev/null | head -1; cat "$MACHINE_STATE/servers" 2>/dev/null; } \
              | awk '!seen[$0]++' | while read -r f; do tmux -S "$f" list-sessions -F '#{session_name} #{@wf_dir}' 2>/dev/null; done)
   [ "$n" -gt 0 ] || row sessions "none is live"
-  rule
-  paint 2 "reads the runner's state on this machine only · writes nothing"; printf '\n'
+  panel_foot "reads the runner's state on this machine only · writes nothing"
 }
 
 usage="usage: run.sh start <session dir> --topic … --role … --backend … --model … --effort … --cwd … --input … | continue <session dir> --input … | wait|stop|peek <session dir> | status | declares <backend> <key> | ready <backend>... | notify <page|info> <event> <message> [--notify <command>]"

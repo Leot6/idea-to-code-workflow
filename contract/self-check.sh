@@ -34,7 +34,12 @@ git -C "$P" worktree add -q --detach "$T/review" "$C0"
 printf '%s\n' 'More words.' >> "$P/README.md"; C_README=$(commit "$P" readme)
 { echo '#!/bin/sh'; echo '. ./lib.sh'; sed 1d "$P/src/calc.sh"; } > "$T/f" && cat "$T/f" > "$P/src/calc.sh"; C_SHIFT=$(commit "$P" include)
 git -C "$P" checkout -q -b body
-sed 's/echo \$((a + b))/echo $((a + b + 0))/' "$P/src/calc.sh" > "$T/f" && cat "$T/f" > "$P/src/calc.sh"; C_BODY=$(commit "$P" body)
+sed 's/echo \$((a + b))/echo $((a + b + 0))/' "$P/src/calc.sh" > "$T/f" && cat "$T/f" > "$P/src/calc.sh"
+printf '%s\n' 'own() {' '}' > "$P/src/own.sh"; git -C "$P" mv src/tail.sh src/moved.sh; git -C "$P" add src/own.sh; C_BODY=$(commit "$P" body)
+git -C "$P" worktree add -q --detach "$T/tip" "$C_BODY"   # a review checkout on that branch, as an amendment makes one
+sed 's/+ 0))/+ 0 + 0))/' "$P/src/calc.sh" > "$T/f" && cat "$T/f" > "$P/src/calc.sh"; C_BODY2=$(commit "$P" "body again")
+git -C "$P" checkout -q --orphan rewritten "$C0"   # a target rewritten: no commit of the old one is under it, and add() reads otherwise
+sed 's/echo \$((a + b))/echo $((b + a))/' "$P/src/calc.sh" > "$T/f" && cat "$T/f" > "$P/src/calc.sh"; C_REWRITTEN=$(commit "$P" rewritten)
 git -C "$P" checkout -q -b gone main && git -C "$P" rm -q src/calc.sh && git -C "$P" commit -q -m gone; C_GONE=$(git -C "$P" rev-parse HEAD)
 git -C "$P" checkout -q -b twin main   # the same two lines again above and below the anchored ones
 { echo 'mark() {'; echo '}'; cat "$P/src/twin.sh"; echo 'mark() {'; echo '}'; } > "$T/f" && cat "$T/f" > "$P/src/twin.sh"; C_TWIN=$(commit "$P" twin)
@@ -77,7 +82,8 @@ run "$AN" pin "$G" other "$T/other";         expect "a pin of another repository
 run "$AN" pin "$G" bad.name "$T/review";     expect "a pin name that is not an id is refused" 2 "a pin's name is"
 run "$AN" pin "$G" sub "$T/review/src";      expect "a pin may be given a subdirectory of its checkout" 0
 is "and records the checkout's root" "$(awk -F'\t' '$1 == "sub" { print $2 }' "$G/plan/pins")" "$T/review"
-grep -v "^sub	" "$G/plan/pins" > "$T/f" && cat "$T/f" > "$G/plan/pins"
+run "$AN" pin "$G" prod "$T/review";         expect "a name that begins another pin's is a name of its own" 0
+grep -Ev "^(sub|prod)	" "$G/plan/pins" > "$T/f" && cat "$T/f" > "$G/plan/pins"
 echo "edited" >> "$T/review/README.md"
 run "$AN" pin "$G" dirty "$T/review";        expect "a pin of a checkout with modified tracked files is refused" 2 "modified tracked files"
 git -C "$T/review" checkout -q -- README.md
@@ -111,6 +117,29 @@ run "$AN" check "$G" "$C_ODD";    expect "reads changed" 1 "a2 changed" "+odd() 
 is "and comes with the diff of that file alone" "$(printf '%s\n' "$OUT" | grep -c '^    diff --git')" 1
 run "$AN" rm "$G" a2;             expect "that anchor is removed too" 0
 run "$AN" rm "$G" a9;             expect "removing an unknown anchor is refused" 2 "no anchor a9"
+# a topic branch from main (its start $C_SHIFT, its tip $C_BODY) with a pin of its own: a1 is a region on the
+# target's side that the branch changed a line of, a2 that line, which the branch wrote
+run "$AN" pin "$G" tip "$T/tip";                   expect "the name tip is the topic branch's pin's: with no plan handed back it is refused" 2 "handed the plan back"
+printf 'base: nosuchrev\n' > "$G/plan.amend"
+run "$AN" pin "$G" tip "$T/tip";                   expect "and recorded once one is" 0 "$C_BODY"
+run "$AN" add "$G" tip src/calc.sh 7 7 echo;       expect "an anchor on it is refused while where the branch starts cannot be read" 2
+printf 'base: %s\n' "$C_SHIFT" > "$G/plan.amend"
+run "$AN" add "$G" tip src/calc.sh 9 11 sub;       expect "an anchor on it of lines the branch left as they were is refused: the target can still change them" 2 "on the target's side"
+run "$AN" add "$G" tip src/calc.sh 4 8 add;        expect "and so is a region the branch wrote one line of, with the lines it did not" 2 "lines 4 5 6 8 of"
+run "$AN" add "$G" tip src/moved.sh 1 2 one;       expect "and lines of a file the branch only renamed" 2 "lines 1 2 of"
+run "$AN" add "$G" tip src/own.sh 1 2 own;         expect "one in a file only the branch has is registered" 0 "a2 ="
+run "$AN" rm "$G" a2 > /dev/null
+run "$AN" add "$G" tip src/calc.sh 7 7 echo;       expect "and so is the line the branch changed" 0 "a2 ="
+run "$AN" check "$G" "$C_SHIFT" "$C_BODY";  expect "with the branch's tip, each anchor is read where its pin's line stands" 0 "a1 moved" "a2 same"
+run "$AN" check "$G" "$C_SHIFT" "$C_BODY2"; expect "a region of the branch's pin that the branch changed since reads changed" 1 "a1 moved" "a2 changed" "+  echo \$((a + b + 0 + 0))" "2 anchors · 0 same · 1 moved · 1 changed · 0 missing"
+run "$AN" check "$G" "$C_GONE" -;           expect "with - for the tip the branch's pins are left out, the others still read" 1 "a1 missing" "1 anchors · 0 same · 0 moved · 0 changed · 1 missing"
+run "$AN" check "$G" "$C_SHIFT";            expect "with no tip every anchor is read against the one commit" 1 "a1 moved" "a2 changed"
+run "$AN" check "$G" "$C_REWRITTEN" "$C_README"; expect "a target rewritten since: the other pins' anchors are still read against it, whatever the branch kept" 1 "a1 changed"
+run "$AN" check "$G" "$C_REWRITTEN" -;      expect "and are not left out with the branch's" 1 "a1 changed" "1 anchors · 0 same · 0 moved · 1 changed · 0 missing"
+run "$AN" check "$G" "$C_SHIFT" nosuchrev;  expect "an unknown tip is a fault, not a verdict" 2 "is not a commit"
+run "$AN" check "$G" nosuchrev "$C_BODY";   expect "and so is an unknown commit beside a tip" 2 "is not a commit"
+run "$AN" rm "$G" a2;             expect "the branch's anchor is removed" 0
+grep -v "^tip	" "$G/plan/pins" > "$T/f" && cat "$T/f" > "$G/plan/pins"; rm "$G/plan.amend"
 
 echo "plan_check.sh check: the good plan, then one broken rule at a time"
 run "$PC" check "$G"; expect "the good plan holds" 0 "holds"
@@ -129,12 +158,14 @@ b_order_gone()    { rm "$B/plan/order"; }
 b_after_late()    { printf '%s\n' s2 s1 > "$B/plan/order"; }
 b_after_unknown() { slice s2 s7 > "$B/plan/slices/s2.md"; }
 b_after_twice()   { slice s2 s1 "after: s1" > "$B/plan/slices/s2.md"; }
+b_after_self()    { slice s1 s1 | s1; }
 b_no_commit()     { grep -v '^commit: ' "$G/plan/slices/s1.md" | s1; }
 b_bad_commit()    { sed 's/^commit: 40 /commit: many /' "$G/plan/slices/s1.md" | s1; }
 b_no_section()    { sed '/^## Why$/,/^$/d' "$G/plan/slices/s1.md" | s1; }
 b_empty_section() { sed 's/^Callers pass three\.$//' "$G/plan/slices/s1.md" | s1; }
 b_risk()          { slice s1 "" "risk: medium" | s1; }
 b_risk_twice()    { slice s1 "" "risk: high" "risk: high" | s1; }
+b_risk_empty()    { slice s1 "" "risk:" | s1; }
 b_header_key()    { slice s1 "" "owner: me" | s1; }
 b_header_shape()  { slice s1 "" "just words" | s1; }
 b_no_context()    { rm "$B/plan/context.md"; }
@@ -142,6 +173,8 @@ b_no_invariants() { rm "$B/plan/invariants.md"; }
 b_anchor_pin()    { printf 'a9\tghost\tsrc/calc.sh\t3\t7\tadd\n' >> "$B/plan/anchors"; }
 b_anchor_long()   { printf 'a9\tproduct\tsrc/calc.sh\t3\t70\tadd\n' >> "$B/plan/anchors"; }
 b_anchor_file()   { printf 'a9\tproduct\tsrc/none.sh\t3\t7\tadd\n' >> "$B/plan/anchors"; }
+b_anchor_dir()    { printf 'a9\tproduct\tsrc\t1\t1\tcalc\n' >> "$B/plan/anchors"; }
+b_anchor_other()  { printf 'a9\tother\tsrc/calc.sh\t3\t7\tadd\n' >> "$B/plan/anchors"; }
 b_anchor_order()  { printf 'a9\tproduct\tsrc/calc.sh\t7\t3\tadd\n' >> "$B/plan/anchors"; }
 b_anchor_twice()  { printf 'a1\tproduct\tsrc/calc.sh\t8\t10\tsub\n' >> "$B/plan/anchors"; }
 b_anchor_shape()  { echo 'a9 product src/calc.sh 3 7 add' >> "$B/plan/anchors"; }
@@ -164,12 +197,14 @@ broken "a plan with no order"                       "no order file"             
 broken "an after that comes later in order"         "does not come earlier"              b_after_late
 broken "an after that names no slice"               "which is not in order"              b_after_unknown
 broken "an after given twice"                       "after appears more than once"       b_after_twice
+broken "an after that names its own slice"          "does not come earlier"              b_after_self
 broken "a slice with no commit line"                "no commit line"                     b_no_commit
 broken "a commit line with no line estimate"        "is not \"<lines> <summary>\""       b_bad_commit
 broken "a missing required section"                 "no \"## Why\" section"              b_no_section
 broken "an empty required section"                  "\"## Why\" section is empty"        b_empty_section
 broken "a risk other than high"                     "the only value is high"             b_risk
 broken "a risk given twice"                         "risk appears more than once"        b_risk_twice
+broken "a risk with no value"                       "the only value is high"             b_risk_empty
 broken "an unknown header key"                      "unknown header key: owner"          b_header_key
 broken "a header line that is not key: value"       "is not \"key: value\": just words"  b_header_shape
 broken "a plan with no context.md"                  "context.md is missing"              b_no_context
@@ -177,6 +212,8 @@ broken "a plan with no invariants.md"               "invariants.md is missing"  
 broken "an anchor on a pin that does not exist"     "no pin named ghost"                 b_anchor_pin
 broken "an anchor past the end of its file"         "the region ends at 70"              b_anchor_long
 broken "an anchor on a file the pin does not have"  "src/none.sh is not a file"          b_anchor_file
+broken "an anchor on a directory"                   "src is not a file"                  b_anchor_dir
+broken "an anchor on a file only another pin has"   "is not a file at pin other"         b_anchor_other
 broken "an anchor that ends before it starts"       "start <= end"                       b_anchor_order
 broken "an anchor id given twice"                   "an id appears twice: a1"            b_anchor_twice
 broken "an anchors line that is not TAB-separated"  "anchors line 2 is not"              b_anchor_shape
@@ -191,6 +228,8 @@ broken "an after that equals an id only as a number" "after names 1, which is no
 broken "a slice file that equals a listed id only as a number" "slices/1.md is not listed" b_num_stray
 B="$T/case"; rm -rf "$B"; cp -R "$G" "$B"; numeric 01
 run "$PC" check "$B";        expect "ids made of digits hold when they match as text" 0
+printf '%s\n' 'after: s9' 'risk: low' >> "$B/plan/slices/02.md"
+run "$PC" check "$B";        expect "a slice's header ends at its first blank line: what reads like a header below it is text" 0
 run "$PC" check "$T/absent"; expect "a topic that does not exist is a fault" 2 "no such topic directory"
 [ "$(printf '%s\n' "$OUT" | wc -l)" -eq 1 ] && ok "and says so once" || no "and says so once"
 b_anchor_empty; run "$AN" check "$B" "$C0"; expect "anchor.sh does not read a table with a line that is not a row" 2 "not a row"
@@ -203,6 +242,10 @@ if [ "$(id -u)" -ne 0 ]; then
   run "$AN" pin "$B" late "$T/review";             expect "a pin that cannot be written is a fault, not a success" 2 "cannot write"
   run "$AN" add "$B" product src/calc.sh 8 10 sub; expect "and so is an anchor that cannot be written" 2 "cannot write"
   chmod 644 "$B/plan/pins" "$B/plan/anchors"
+  chmod 000 "$B/plan/anchors"
+  run "$PC" check "$B";           expect "a table that cannot be read is no structure that holds" 1
+  run "$AN" check "$B" "$C_BODY"; expect "nor a plan with no anchor to compare" 2
+  chmod 644 "$B/plan/anchors"
 fi
 
 echo "plan_check.sh check: the pin's checkout"
@@ -233,6 +276,9 @@ if [ "$(id -u)" -ne 0 ]; then
   chmod 000 "$G/plan/context.md"
   run "$PC" hash "$G"; expect "a plan with an unreadable file has no hash" 2 "cannot be read"
   chmod 644 "$G/plan/context.md"
+  mkdir "$G/plan/shut"; echo x > "$G/plan/shut/x.md"; chmod 000 "$G/plan/shut"
+  run "$PC" hash "$G"; expect "nor has one with a directory that cannot be listed" 2 "cannot be read"
+  chmod 755 "$G/plan/shut"; rm -r "$G/plan/shut"
 fi
 
 echo "anchor.sh repin"
@@ -285,9 +331,11 @@ done
 kv_case "a role delivery does not need, absent"  delivery 0 "holds"                          '/^meta\./d'
 kv_case "an optional role declared in part"      delivery 1 "meta.model is not set"          '/^meta\./d' 'meta.backend=one'
 kv_case "a key for a role that does not exist"   delivery 1 "unknown key: pilot.model"       '' 'pilot.model=m'
-for k in cap.commit_lines cap.file_lines slice.max_commits slice.max_diff_lines slice.max_files; do
+for k in cap.commit_lines slice.max_commits slice.max_diff_lines slice.max_files; do
   kv_case "a $k that is not a number"            delivery 1 "$k is not a positive number"    "/^$k=/d" "$k=lots"
 done
+kv_case "a file cap that begins with no number"  delivery 1 "cap.file_lines does not begin"  '/^cap\.file_lines=/d' 'cap.file_lines=test files 900, others 600'
+kv_case "a file cap with the project's words"    delivery 0 "holds"                          '' 'cap.file_lines=600; test files 900'
 kv_case "an override for a slice the plan lacks" delivery 1 "names slice s9"                 's/^slice\.s2\./slice.s9./'
 kv_case "an override for an unknown role"        delivery 1 "unknown key: slice.s2.pilot"    's/^slice\.s2\.implementer/slice.s2.pilot/'
 kv_case "an override of a key roles do not have" delivery 1 "unknown key: slice.s2.implementer.speed" '' 'slice.s2.implementer.speed=9'
@@ -322,6 +370,10 @@ rm "$W-tw/stray"; run bash "$W/contract/workflow.sh" "$T/tw" --adopt; expect "ad
 is "it moves to that checkout's commit" "$(git -C "$W-tw" rev-parse HEAD)" "$W2"
 run bash "$W/contract/workflow.sh" "$T/tx"; expect "a directory in its place that is not a checkout of the workflow" 2 "is not a checkout of this workflow"
 run bash "$W/contract/workflow.sh" "$T/bad.name"; expect "a topic whose name is not an id" 2 "is not [A-Za-z0-9_-]+"
+
+echo "lib.sh"
+printf 'kk=3\nk=first \r\nk=second\n' > "$T/kv"
+is "a key's value: of that key whole, the first, without what trails it" "$(. "$HERE/lib.sh"; kvf "$T/kv" k)" first
 
 echo "summary: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

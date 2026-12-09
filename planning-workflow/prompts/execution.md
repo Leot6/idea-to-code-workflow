@@ -38,7 +38,8 @@ it?** Only six kinds count:
 2. an external contract: a format, an interface or a protocol others rely on;
 3. an interface between slices: what this slice may assume of another, or
    must offer it;
-4. order: which of two things comes first;
+4. order: which of two things comes first, when the two orders give
+   results that differ in what the plan requires ({CONTRACT}, "The plan");
 5. acceptance: how anyone tells the slice is done. For each case its
    self-check adds or changes, find the change in this slice that turns it
    from red to green, and the input of that change that carries each value

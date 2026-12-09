@@ -4,7 +4,7 @@ what you cannot show yourself is a question in `review.md`, not a finding.
 Whatever you write that something does not exist, is not used or no longer
 holds says where you looked: the search and its scope, or the file read to
 its end.
-A finding has one class:
+A finding has one class, the first of these that fits:
 
 - `blocking`: behaviour, correctness, conformance to the plan, a test the
   change needs, or a duplicate of something the repository has (name it).
@@ -12,7 +12,9 @@ A finding has one class:
   <a concrete input or step> → <the wrong result, or the step that cannot be
   taken>". A case the project's supported use cannot reach is a note.
 - `rule`: it breaks a rule the rules file writes down; quote the rule and
-  give the place in the code.
+  give the place in the code. So is a text the change left untrue, one that
+  states as current a rule, a value or a name it replaced or removed: give
+  the place and what the code does now.
 - `note`: anything else, style without a written rule among it.
 
 Write one file per finding, `{SESSION}/findings/<n>.md`, numbered from 1:

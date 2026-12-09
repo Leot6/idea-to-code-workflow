@@ -16,9 +16,16 @@ Read to the end:
 
 Enumerate first, then compare. Write two tables to `{SESSION}/tables.md`:
 
-1. Every sentence of the core need and every signed decision → the slice
-   that realizes it, or the line under `## Before landing` in `context.md`
-   that leaves its proof to the owner. An empty cell is a finding.
+1. Every sentence of the core need and every signed decision → for a
+   decision that adds to or changes what is required of the code, the line
+   of `context.md` that quotes it → the slice that realizes it, or the line
+   under `## Before landing` in `context.md` that leaves its proof to the
+   owner. An empty cell is a finding. Then every slice → the requirement its
+   `## Why` names, and what that requirement asks for ({CONTRACT}, "The
+   plan") → what its `## Why` says breaks it, traced through the code and
+   the other slices without it. Nothing named, an input not shown to be one
+   the project's supported use produces, a requirement that holds anyway, or
+   one the plan does not need, is a finding.
 2. Every place in the plan where something repeats or waits (a retry, a
    loop, a round, a wait for an event) → the sentence that bounds it. An
    empty cell is a finding.
@@ -33,7 +40,9 @@ Then look for these, each against its source:
   passage by passage.
 - **Scope, both ways.** Compare the scope lines with the owner's words,
   passage by passage: a line with no passage behind it and no signed
-  decision; a request in his words that no line and no slice reaches.
+  decision; a request in his words that no line and no slice reaches; a
+  line that is in and does not say what someone using the code would see
+  without it, and on which input.
 - **Choices never made.** What does the plan treat as given that was never
   decided: a fork that is not in the fork table?
 - **Shared understanding.** Re-derive its claims: a model that is consistent

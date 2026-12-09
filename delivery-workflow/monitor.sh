@@ -13,15 +13,9 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib.sh"
 . "$WF_ROOT/runner/lib/panel.sh"
 
-usage="usage: monitor.sh <topic> [--once] [--no-color]"
-ONCE=0; NOCOLOR=0; ARG=""
-for a in "$@"; do
-  case $a in --once) ONCE=1 ;; --no-color) NOCOLOR=1 ;; -*) die "$usage" ;; *) [ -z "$ARG" ] || die "$usage"; ARG=$a ;; esac
-done
-[ -n "$ARG" ] || die "$usage"
+panel_args "$@" || die "usage: monitor.sh <topic> [--once] [--no-color]"
 TOPIC=$(topic_dir "$ARG") || exit 2
 D="$TOPIC/delivery"; NAME=$(basename "$TOPIC")
-panel_color "$NOCOLOR"
 
 # cmd <room> <command> [<more>]: what the owner runs next, with the topic's
 # path when it fits the room it has on its row
@@ -38,7 +32,6 @@ doing() { # <input kind> -> what a step of that kind does
     rebase-rereview) echo "reviewing the fix of the rebase" ;; *) echo "${1:-at work}" ;;
   esac
 }
-mark() { case $1 in done) paint 32 "$2✓" ;; now) paint 36 "$2▶" ;; red) paint 31 "$2✗" ;; none) paint 2 "$2–" ;; *) paint 2 "$2○" ;; esac; }   # <state> <name>
 
 load() {
   KV=(); KV_ORDER=()
@@ -65,7 +58,8 @@ headline() {
       park_detail
       if needs_ruling "${PARK[reason]:-}"; then row next "$(cmd 62 rule "--text '…'")"; cont "then $(cmd 57 launch)"
       else case ${PARK[reason]:-} in
-        plan_amend) row next "planning amends the plan and it converges again"; cont "then $(cmd 57 launch)" ;;
+        plan_amend) if [ -f "$TOPIC/plan.amend" ]; then row next "planning amends the plan and it converges again"; cont "then $(cmd 57 launch)"
+          else row next "$(cmd 62 launch)"; cont "the amended plan has converged"; fi ;;
         workflow_changed) row next "$(cmd 62 launch --adopt)" ;;
         *) row next "put its cause right"; cont "then $(cmd 57 launch)" ;;
       esac; fi ;;
@@ -202,13 +196,9 @@ worked() { # <tally line> -> "work …, down …": both clocks, named
   printf 'work %s · down %s' "$(dur $((ran - down)))" "$(dur "$down")"
 }
 
-recent() {
-  local line
-  printf '%s  %s\n' "$(paint 2 recent)" "$(paint 2 '(ledger, last 8)')"
-  [ -n "$LED" ] || { printf '  %s\n' "$(paint 2 '(nothing yet)')"; return 0; }
-  tail -8 <<< "$LED" | awk -F'\t' '{ r = ""; for (i = 6; i <= NF; i++) r = r (r == "" ? "" : " ") $i
-      if ($1 ~ /^[0-9]+$/) printf "  @%s@  %-14s %-6s %s\n", $1, $2, $3, r; else print "  " $0 }' | when \
-    | while IFS= read -r line; do clip "$PANEL_WIDTH" "$(rtrim "$line")"; printf '\n'; done
+last_rows() {
+  [ -z "$LED" ] || tail -8 <<< "$LED" | awk -F'\t' '{ r = ""; for (i = 6; i <= NF; i++) r = r (r == "" ? "" : " ") $i
+      if ($1 ~ /^[0-9]+$/) printf "  @%s@  %-14s %-6s %s\n", $1, $2, $3, r; else print "  " $0 }'
 }
 
 render() {
@@ -223,8 +213,7 @@ render() {
   elif [ "$(kvf "$D/supervisor" stopped)" = crashes ]; then ST=BROKEN
   elif [ -n "$LED" ]; then ST=BETWEEN_STEPS
   else ST=NOT_STARTED; fi
-  [ "$ONCE" -eq 0 ] || echo "state=$ST${reason:+ reason=$reason}"
-  panel_head "delivery · $NAME" "$TOPIC" "$((1 - ONCE))" "$NOW"
+  panel_head "delivery · $NAME" "$TOPIC" "$((1 - ONCE))" "$NOW" "$ST${reason:+ reason=$reason}"
   headline; drew=1
   if [ -n "${KV[repo]:-}" ]; then
     row repo "$(clip_left 62 "$(tilde "${KV[repo]}")")"
@@ -234,14 +223,13 @@ render() {
   sep; geography; sep
   sessions_block "$ACTIVE" "$D"/sessions/*; sep
   clocks; sep
-  recent; rule
+  last_rows | recent ledger 'nothing yet'; rule
   if [ -n "$ALIVE" ] && [ -n "$PARKED" ]; then row supervise "$(paint '1;33' repeating) the park's notice, $(kvf "$D/supervisor" repeats) sent; launch.sh ack holds one"
   elif [ -n "$ALIVE" ]; then row supervise "$(paint 32 running) (pid $(kvf "$D/supervisor" pid)), since $(at "$(kvf "$D/supervisor" t)" '%m-%d %H:%M')"
   elif [ "$ST" = BROKEN ]; then row supervise "$(paint '1;31' stopped) after $(kvf "$D/supervisor" crashes) crashes"
   else row supervise "not running"; fi
   notify_row "${KV[notify.cmd]:-}"
-  rule
-  paint 2 "reads the topic only · writes nothing · its commands are launch.sh's"; printf '\n'
+  panel_foot "reads the topic only · writes nothing · its commands are launch.sh's"
 }
 
 panel_loop render "$ONCE"

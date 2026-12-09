@@ -40,18 +40,33 @@ kv_load() {
   done < "$1"
 }
 
-# kvf <kv file> <key> -> the value, without trailing blanks or a carriage
-# return; nothing when the file or the key is absent
-kvf() { [ -f "$1" ] && awk -v k="$2" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2); sub(/[ \t\r]+$/, "", v); print v; exit }' "$1"; }
-
-# hdr <file> <key>: every value of that key in the document's header, one per
-# line, in order. The header ends at the first blank line.
-hdr() {
-  awk -v k="$2" '
-    /^[ \t]*$/ { exit }
-    index($0, k ": ") == 1 { print substr($0, length(k) + 3) }
-    $0 == (k ":") { print "" }' "$1"
+# kv_get <kv file> <key>: REPLY, the value, without trailing blanks or a
+# carriage return; rc 1 and nothing in it when the file or the key is absent.
+# It starts no process: $(kvf ...) starts one for each key read.
+kv_get() {
+  local l; REPLY=""; [ -f "$1" ] || return 1
+  while IFS= read -r l || [ -n "$l" ]; do
+    [[ $l == "$2="* ]] || continue
+    l=${l:${#2}+1}; REPLY=${l%"${l##*[! $'\t\r']}"}; return 0
+  done < "$1"
+  return 1
 }
+# kvf <kv file> <key> -> that value on a line; nothing when the key is absent
+kvf() { [ -f "$1" ] || return 1; ! kv_get "$1" "$2" || printf '%s\n' "$REPLY"; }
+
+# hdr_vals <file> <key>: HDRS, every value of that key in the document's
+# header, in order. The header ends at the first blank line. It starts no
+# process; neither does hdr_get: REPLY, the first of them, nothing when the
+# file or the key is absent. hdr prints them, one per line.
+hdr_vals() {
+  local l; HDRS=(); [ -f "$1" ] || return 0
+  while IFS= read -r l || [ -n "$l" ]; do
+    [ -n "${l//[ $'\t']/}" ] || break
+    if [[ $l == "$2: "* ]]; then HDRS+=("${l:${#2}+2}"); elif [ "$l" = "$2:" ]; then HDRS+=(""); fi
+  done < "$1"
+}
+hdr_get() { hdr_vals "$@"; REPLY=${HDRS[0]:-}; }
+hdr() { hdr_vals "$@"; [ "${#HDRS[@]}" -eq 0 ] || printf '%s\n' "${HDRS[@]}"; }
 
 # hdr_keys <file>: the header's keys, one per line, in order (repeats kept);
 # a header line with no "key:" prefix prints as "?<the line>".
@@ -68,12 +83,6 @@ hdr_keys() {
 is_id() { [[ $1 =~ ^[A-Za-z0-9_-]+$ ]]; }
 is_pos_int() { [[ $1 =~ ^[1-9][0-9]*$ ]]; }
 
-# Ids are compared as text: awk would otherwise call 01 and 1 the same number.
-# line_of <file> <text> -> the number of the first line that is exactly <text>
-line_of() { awk -v x="$2" '$0 == (x "") { print NR; exit }' "$1"; }
-# times_in <file> <text> -> how many lines are exactly <text>
-times_in() { awk -v x="$2" '$0 == (x "") { n++ } END { print n + 0 }' "$1"; }
-
 # A table file is TAB-separated with a fixed number of fields, none empty.
 # rows_bad <file> <fields> -> the numbers of the lines that are not such rows
 rows_bad() {
@@ -84,10 +93,16 @@ rows_good() {
   awk -F'\t' -v n="$2" '{ ok = (NF == n); for (i = 1; ok && i <= NF; i++) if ($i == "") ok = 0; if (ok) print }' "$1"
 }
 
-# pin_row <plan dir> <name> -> "path<TAB>sha"; rc 1 when no such pin
-pin_row() {
-  [ -f "$1/pins" ] || return 1
-  rows_good "$1/pins" 3 | awk -F'\t' -v n="$2" '$1 == (n "") { print $2 "\t" $3; found = 1; exit } END { exit !found }'
+# pin_get <plan dir> <name>: PIN_PATH and PIN_SHA, that pin's checkout and
+# commit; rc 1 when no such pin. It starts no process.
+pin_get() {
+  local l; PIN_PATH=""; PIN_SHA=""; [ -f "$1/pins" ] || return 1
+  while IFS= read -r l || [ -n "$l" ]; do
+    [[ $l == "$2"$'\t'?*$'\t'?* ]] || continue
+    l=${l#*$'\t'}; [[ ${l#*$'\t'} != *$'\t'* ]] || continue   # a row: three fields, none empty
+    PIN_PATH=${l%%$'\t'*}; PIN_SHA=${l#*$'\t'}; return 0
+  done < "$1/pins"
+  return 1
 }
 
 # The directory that holds a checkout's shared git data: equal for every
@@ -103,9 +118,12 @@ common_dir() { # <checkout> -> absolute path; rc 1 when not a git checkout
 plan_hash() {
   (
     cd "$1" || exit 1
-    find . -type f | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do
-      oid=$(git hash-object --no-filters -- "$f") || exit 1
-      printf '%s %s\n' "$oid" "$f"
-    done | git hash-object --stdin
+    l=$(find . -type f | LC_ALL=C sort) || exit 1    # a directory it cannot list is a plan it cannot hash
+    [ -n "$l" ] || { git hash-object --stdin < /dev/null; exit; }
+    mapfile -t fs <<< "$l"
+    # every file by one git, each named with its ./: a line that begins with a quote git would read as quoted
+    mapfile -t os < <(printf '%s\n' "${fs[@]}" | git hash-object --no-filters --stdin-paths)
+    [ "${#os[@]}" -eq "${#fs[@]}" ] || exit 1
+    for i in "${!fs[@]}"; do printf '%s %s\n' "${os[i]}" "${fs[i]#./}"; done | git hash-object --stdin
   )
 }

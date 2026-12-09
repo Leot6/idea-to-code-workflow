@@ -13,9 +13,12 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 case ${1:-} in start|continue|wait|stop) ;; *) exec bash "$HERE/run.real.sh" "$@" ;; esac
 CMD=$1; dir=$2; shift 2
 declare -A A=(); while [ $# -gt 1 ]; do A[${1#--}]=$2; shift 2; done
-kv() { sed -n "s/^$2=//p" "$1" 2>/dev/null | sed -n 1p; }
+kv() { local l; while IFS= read -r l || [ -n "$l" ]; do [ "${l%%=*}" != "$2" ] || { printf '%s\n' "${l#*=}"; return 0; }; done < "$1"; } 2> /dev/null   # <file> <key>: its first value
 decl() { local f="${XDG_CONFIG_HOME:-$HOME/.config}/workflows/backends/$1.kv"; [ -f "$f" ] || f="$HERE/backends/$1.kv"; echo "$f"; }
-load() { for k in state step turns role backend model cwd player; do printf -v "$k" '%s' "$(kv "$dir/session.kv" "$k")"; done; }
+load() { # the session's record, each key's first value
+  local l k; local -A got=(); state="" step="" turns="" role="" backend="" model="" cwd="" player=""
+  while IFS= read -r l || [ -n "$l" ]; do k=${l%%=*}; case $k in state|step|turns|role|backend|model|cwd|player) [ -n "${got[$k]:-}" ] || { got[$k]=1; printf -v "$k" '%s' "${l#*=}"; } ;; esac; done < "$dir/session.kv"
+} 2> /dev/null
 whole() { cat > "$1.tmp.$$" && mv "$1.tmp.$$" "$1" || { echo "run: cannot write $1" >&2; exit 2; }; }   # <file>: what is read in, put in place at once, as run.sh writes its records
 record() { printf 'state=%s\nstep=%s\nturns=%s\nrole=%s\nbackend=%s\nmodel=%s\ncwd=%s\nname=%s\nplayer=%s\n' "$1" "$step" "$turns" "$role" "$backend" "$model" "$cwd" "$(basename "$dir")" "$$" | whole "$dir/session.kv" || exit 2; }
 give() { # <step> <input file>: the step's input, with the runner's turn-end constraint

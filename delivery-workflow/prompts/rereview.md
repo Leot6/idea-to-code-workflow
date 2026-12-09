@@ -14,13 +14,16 @@ slice's whole change, `{BASE}..{HEAD}`.
 
 Your scope is three things:
 
-- each earlier finding: fixed; refuted, and the refutation holds; still
-  there; or brought back by the fix;
+- each earlier finding of class `blocking` or `rule`: fixed; refuted, and
+  the refutation holds; still there; or brought back by the fix. An earlier
+  note was the implementer's to settle: do not judge or raise it again;
 - what the fix itself changed;
 - what the fix broke that worked before.
 
-Write `{SESSION}/review.md`: one line per earlier finding with its
-disposition, then your findings, then one sentence the owner can rule on if
-a blocking finding remains.
+Write `{SESSION}/review.md`: one line per earlier blocking or rule finding
+with its disposition, then your findings, then, if a blocking finding
+remains, what the owner rules on: one short case with its numbers, in plain
+words, traced through accepting the work as it is and through a fix, each
+to its result.
 
 {FINDINGS_FORM}

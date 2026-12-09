@@ -5,7 +5,7 @@
 #   anchor.sh pin <topic> <name> <checkout>
 #   anchor.sh add <topic> <pin> <path> <start> <end> <name>
 #   anchor.sh rm <topic> <id>
-#   anchor.sh check <topic> <commit>
+#   anchor.sh check <topic> <commit> [<tip>]
 #   anchor.sh repin <topic> <pin> <commit>
 set -uo pipefail
 export LC_ALL=C
@@ -34,17 +34,15 @@ locate() {
   ' "$1" "$2" "$3" "$4"
 }
 
-pin_of() { # <name> -> sets PIN_PATH and PIN_SHA
-  local row
-  row=$(pin_row "$PLAN" "$1") || die "no pin named $1"
-  PIN_PATH=${row%%$'\t'*}; PIN_SHA=${row#*$'\t'}
-}
-# The two tables are read only when every line of them is a row.
+pin_of() { pin_get "$PLAN" "$1" || die "no pin named $1"; }   # <name> -> sets PIN_PATH and PIN_SHA
+# The two tables are read only when every line of them is a row, and never
+# when one cannot be read: taken as empty, it would leave nothing to compare.
 tables_whole() {
   local f
   for f in pins:3 anchors:6; do
-    [ ! -f "$PLAN/${f%:*}" ] || [ -z "$(rows_bad "$PLAN/${f%:*}" "${f#*:}")" ] \
-      || die "plan/${f%:*} has a line that is not a row; plan_check.sh check names it"
+    [ -f "$PLAN/${f%:*}" ] || continue
+    [ -r "$PLAN/${f%:*}" ] || die "plan/${f%:*} cannot be read"
+    [ -z "$(rows_bad "$PLAN/${f%:*}" "${f#*:}")" ] || die "plan/${f%:*} has a line that is not a row; plan_check.sh check names it"
   done
 }
 
@@ -60,7 +58,8 @@ cmd_pin() {
   local name=$2 co sha
   plan_of "$1"; tables_whole
   is_id "$name" || die "a pin's name is [A-Za-z0-9_-]+: $name"
-  pin_row "$PLAN" "$name" > /dev/null && die "a pin named $name exists; repin moves it"
+  ! pin_get "$PLAN" "$name" || die "a pin named $name exists; repin moves it"
+  [ "$name" != tip ] || [ -f "$TOPIC/plan.amend" ] || die "the pin named tip is the topic branch's, recorded once delivery has handed the plan back"
   [ -d "$3" ] || die "no such checkout: $3"
   co=$(git -C "$3" rev-parse --show-toplevel 2>/dev/null) || die "not a git checkout: $3"
   sha=$(git -C "$co" rev-parse HEAD 2>/dev/null) || die "the checkout has no commit: $co"
@@ -71,7 +70,7 @@ cmd_pin() {
 }
 
 cmd_add() {
-  local pin=$2 path=$3 start=$4 end=$5 name=$6 repo id n
+  local pin=$2 path=$3 start=$4 end=$5 name=$6 repo id n base
   plan_of "$1"; tables_whole; pin_of "$pin"
   is_pos_int "$start" && is_pos_int "$end" && [ "$start" -le "$end" ] || die "start and end are line numbers, start <= end"
   [[ $name != *[[:space:]]* && -n $name ]] || die "the name is one word"
@@ -86,6 +85,13 @@ cmd_add() {
   [ "$end" -le "$n" ] || die "$path has $n lines at pin $pin; the region ends at $end"
   awk -v a="$start" -v b="$end" 'NR >= a && NR <= b' "$TMP/old" > "$TMP/region"
   grep -qF -- "$name" "$TMP/region" || die "\"$name\" does not occur in lines $start-$end of $path at pin $pin"
+  if [ "$pin" = tip ]; then   # only lines the topic branch wrote: any other the target can still change
+    hdr_get "$TOPIC/plan.amend" base; base=$REPLY
+    [ -n "$base" ] && git -C "$PIN_PATH" blame --line-porcelain -L "$start,$end" "$base..$PIN_SHA" -- "$path" > "$TMP/new" 2> /dev/null \
+      || die "cannot tell which lines of $path the topic branch wrote: plan.amend names where the branch starts as its base"
+    n=$(awk '/^\t/ { next } NF >= 3 && $1 ~ /^[0-9a-f]+$/ && $3 ~ /^[0-9]+$/ { l = $3 } $0 == "boundary" { printf " %s", l }' "$TMP/new")
+    [ -z "$n" ] || die "lines$n of $path are as they were where the topic branch starts: the pin tip takes only lines the branch wrote; register the others on a pin on the target's side, where a change the target makes to them is seen"
+  fi
   n=0
   [ ! -f "$PLAN/anchors" ] || n=$(cut -f1 "$PLAN/anchors" | sed -n 's/^a\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
   id=a$(( ${n:-0} + 1 ))
@@ -103,32 +109,43 @@ cmd_rm() {
   echo "$PROG: removed $2"
 }
 
-# compare <commit> [<only this pin>]: prints one line per anchor and, for a
-# changed one, the file's diff; writes "id<TAB>result<TAB>new start<TAB>new end"
-# to $TMP/results. rc 0 when every compared anchor is same or moved.
+# compare <commit> [<only this pin> [<tip>]]: prints one line per anchor and,
+# for a changed one, the file's diff; writes "id<TAB>result<TAB>new start<TAB>new
+# end" to $TMP/results. rc 0 when every compared anchor is same or moved. With
+# a tip, the anchors of the pin named tip, the topic branch's, are compared
+# with it, or left out when it is "-".
 compare() {
-  local commit=$1 only=${2:-} id pin path start end name res ns ne failed=0 n=0 s=0 m=0 c=0 x=0
+  local commit=$1 only=${2:-} tip=${3:-} at id pin path start end name res ns ne old new failed=0 n=0 s=0 m=0 c=0 x=0 i=0
+  local -A seen=() got=()
   : > "$TMP/results"
   [ -f "$PLAN/anchors" ] || { echo "$PROG: no anchors are registered"; return 0; }
   while IFS=$'\t' read -r id pin path start end name; do
     [ -z "$only" ] || [ "$pin" = "$only" ] || continue
+    at=$commit; [ -z "$tip" ] || [ "$pin" != tip ] || at=$tip
+    [ "$at" != - ] || continue
     pin_of "$pin"
-    git -C "$PIN_PATH" rev-parse -q --verify "$commit^{commit}" > /dev/null \
-      || die "$commit is not a commit in the repository of pin $pin"
-    n=$((n + 1))
-    git -C "$PIN_PATH" show "$PIN_SHA:$path" > "$TMP/old" 2>/dev/null || die "anchor $id: $path does not exist at pin $pin"
-    if ! git -C "$PIN_PATH" show "$commit:$path" > "$TMP/new" 2>/dev/null; then
+    [ -n "${seen[$pin]:-}" ] || git -C "$PIN_PATH" rev-parse -q --verify "$at^{commit}" > /dev/null \
+      || die "$at is not a commit in the repository of pin $pin"
+    seen[$pin]=1; n=$((n + 1))
+    if [ -z "${got[$pin $path]:-}" ]; then   # a file is read once for all its anchors: as the pin has it, and as the commit has it
+      i=$((i + 1)); got[$pin $path]=$i
+      git -C "$PIN_PATH" show "$PIN_SHA:$path" > "$TMP/old.$i" 2>/dev/null || rm -f "$TMP/old.$i"
+      git -C "$PIN_PATH" show "$at:$path" > "$TMP/new.$i" 2>/dev/null || rm -f "$TMP/new.$i"
+    fi
+    old="$TMP/old.${got[$pin $path]}"; new="$TMP/new.${got[$pin $path]}"
+    [ -f "$old" ] || die "anchor $id: $path does not exist at pin $pin"
+    if [ ! -f "$new" ]; then
       echo "$PROG: $id missing  $path $start-$end  $name"; x=$((x + 1)); failed=1
       printf '%s\tmissing\t-\t-\n' "$id" >> "$TMP/results"; continue
     fi
-    res=$(locate "$TMP/old" "$start" "$end" "$TMP/new") || die "anchor $id: lines $start-$end are not in $path at pin $pin"
+    res=$(locate "$old" "$start" "$end" "$new") || die "anchor $id: lines $start-$end are not in $path at pin $pin"
     read -r res ns ne <<< "$res"
     case $res in
       same)  s=$((s + 1)); echo "$PROG: $id same     $path $start-$end  $name" ;;
       moved) m=$((m + 1)); echo "$PROG: $id moved    $path $start-$end -> $ns-$ne  $name" ;;
       changed)
         c=$((c + 1)); failed=1; echo "$PROG: $id changed  $path $start-$end  $name"
-        git -C "$PIN_PATH" diff "$PIN_SHA" "$commit" -- ":(top,literal)$path" | sed 's/^/    /' ;;
+        git -C "$PIN_PATH" diff "$PIN_SHA" "$at" -- ":(top,literal)$path" | sed 's/^/    /' ;;
     esac
     printf '%s\t%s\t%s\t%s\n' "$id" "$res" "${ns:--}" "${ne:--}" >> "$TMP/results"
   done < <(rows_good "$PLAN/anchors" 6)
@@ -138,7 +155,7 @@ compare() {
 
 cmd_check() {
   plan_of "$1"; tables_whole
-  compare "$2"
+  compare "$2" "" "${3:-}"
 }
 
 # The new tables are written beside plan/ first, so a write that fails stops
@@ -164,12 +181,12 @@ cmd_repin() {
   echo "$PROG: pin $pin = $full"
 }
 
-usage="usage: anchor.sh pin <topic> <name> <checkout> | add <topic> <pin> <path> <start> <end> <name> | rm <topic> <id> | check <topic> <commit> | repin <topic> <pin> <commit>"
+usage="usage: anchor.sh pin <topic> <name> <checkout> | add <topic> <pin> <path> <start> <end> <name> | rm <topic> <id> | check <topic> <commit> [<tip>] | repin <topic> <pin> <commit>"
 case ${1:-} in
   pin)   [ $# -eq 4 ] || die "$usage"; cmd_pin "$2" "$3" "$4" ;;
   add)   [ $# -eq 7 ] || die "$usage"; cmd_add "$2" "$3" "$4" "$5" "$6" "$7" ;;
   rm)    [ $# -eq 3 ] || die "$usage"; cmd_rm "$2" "$3" ;;
-  check) [ $# -eq 3 ] || die "$usage"; cmd_check "$2" "$3" ;;
+  check) [ $# -eq 3 ] || [ $# -eq 4 ] || die "$usage"; cmd_check "${@:2}" ;;
   repin) [ $# -eq 4 ] || die "$usage"; cmd_repin "$2" "$3" "$4" ;;
   *) die "$usage" ;;
 esac

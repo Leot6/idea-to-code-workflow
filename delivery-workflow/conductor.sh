@@ -127,8 +127,8 @@ amend() {
   fold_load; done_ids=${F[done]}; open_id=""
   # the first slice not done, when it has begun: its commits are on the branch
   [ "${F[next]}" = land ] || [ -z "${F[impl]}" ] || open_id=${F[next]}
-  { printf 'cause: %s\nbase: %s\ndone: %s\nopen: %s\n\nEvidence: %s\n\n%s\n' "$1" \
-      "$(git -C "$CO" merge-base "${KV[target]}" HEAD 2>/dev/null)" "${done_ids% }" "$open_id" "$D/ledger.tsv" "$2"
+  { printf 'cause: %s\nbase: %s\ntip: %s\ndone: %s\nopen: %s\n\nEvidence: %s\n\n%s\n' "$1" \
+      "$(git -C "$CO" merge-base "${KV[target]}" HEAD 2>/dev/null)" "$(git -C "$CO" rev-parse HEAD 2>/dev/null)" "${done_ids% }" "$open_id" "$D/ledger.tsv" "$2"
   } > "$TOPIC/plan.amend.tmp" && mv "$TOPIC/plan.amend.tmp" "$TOPIC/plan.amend" || exit 30
   rm -f "$D/amend"                                 # an owner's hand-back still asked for is done too
   [ $# -lt 3 ] || ledger "${@:3}"
@@ -160,9 +160,10 @@ redo() {
   exec bash "$HERE/conductor.sh" "$TOPIC"
 }
 
-# anchor_result <commit>: keep the tool's output and status; a changed anchor
-# (1) and an unreadable one (2) are different decisions for each caller.
-anchor_result() { ANCHOR_OUT=$(bash "$WF_ROOT/contract/anchor.sh" check "$TOPIC" "$1" 2>&1); ANCHOR_RC=$?; }
+# anchor_result <commit> [-]: keep the tool's output and status; a changed anchor
+# (1) and an unreadable one (2) are different decisions for each caller. With -,
+# what the target changed: the anchors of a pin on the topic branch are left out.
+anchor_result() { ANCHOR_OUT=$(bash "$WF_ROOT/contract/anchor.sh" check "$TOPIC" "$@" 2>&1); ANCHOR_RC=$?; }
 # prepare <checkout>: the project's prepare command, if it declares one, run
 # there, and what it left recorded as leftovers. rc 1: either failed, $D/prepare.log says which
 prepare() {
@@ -171,7 +172,8 @@ prepare() {
 }
 # temp_checkout <commit>: TMP, a temporary checkout of it beside the repository, prepared
 temp_checkout() {
-  TMP="${KV[repo]}-$(basename "$TOPIC")-check"
+  TMP="${KV[repo]%/*}/$(check_name "$TOPIC")"
+  git -C "${KV[repo]}" worktree remove --force "$TMP" 2>/dev/null   # one a conductor stopped in the middle of its gates left
   git -C "${KV[repo]}" worktree add -q --detach "$TMP" "$1" 2>/dev/null || park checkout_failed "cannot make the temporary checkout $TMP"
   prepare "$TMP" || { git -C "${KV[repo]}" worktree remove --force "$TMP"; park prepare_failed "preparing a temporary checkout failed: $D/prepare.log"; }
 }
@@ -240,7 +242,7 @@ same_branch() {
   # adoption: every commit the ledger recorded has its counterpart on the branch
   ! grep -q ' < ' <<< "$rd" || park adopt_mismatch "commits the ledger recorded are no longer on the branch: $(grep ' < ' <<< "$rd" | tr '\n' ';')"
   if [ "$new" != "$old" ]; then
-    anchor_result "$new"
+    anchor_result "$new" -
     case $ANCHOR_RC in
       0) ;;
       1) amend anchor "the topic branch was adopted on a new base, where the code the plan rests on changed" ;;
@@ -368,7 +370,7 @@ findings_of() {
 }
 
 # judge <review session>: VERDICT (conforms, findings or plan_amend) from what
-# the review wrote, and TOFIX, the findings of class blocking or rule
+# the review wrote, and TOFIX, its findings: all go to the implementer
 judge() {
   local n c f v; VERDICT=conforms; TOFIX=""
   ses_current "$1" || park session_unreadable "the reviewer of $SLICE left a result that is not the one the runner sealed: $1/result.kv"
@@ -378,7 +380,7 @@ judge() {
   case $v in conforms|findings|plan_amend) ;; *) park session_unreadable "the reviewer of $SLICE wrote verdict=${v:-nothing}: $1/result.kv" ;; esac
   [ "$v" != plan_amend ] || { VERDICT=plan_amend; return 0; }
   while IFS=$'\t' read -r n c; do
-    [ -n "$n" ] && [ "$c" != note ] || continue
+    [ -n "$n" ] || continue
     [ "$c" != blocking ] || VERDICT=findings
     f="$1/findings/$n.md"; [ -f "$f" ] || f="$1/result.kv, the line finding.$n"
     TOFIX+="${TOFIX:+, }\`$f\`"
@@ -421,10 +423,9 @@ item_result() {
   esac
 }
 
-# fix [<ruling>]: the review's blocking and rule findings back to the
-# implementer, with the owner's ruling on them when there is one, then the
-# check again. Its answer may be a question for the owner, or that the plan
-# must change.
+# fix [<ruling>]: the review's findings back to the implementer, with the
+# owner's ruling on them when there is one, then the check again. Its answer
+# may be a question for the owner, or that the plan must change.
 fix() {
   local in="$IMPL.fix.$(basename "$REV")"
   STEP=fix; stop_requested
@@ -471,8 +472,8 @@ begin() {
 # reviews: a review that blocks gets one fix and a fresh review. When the
 # second still blocks, the owner rules: he accepts what is left, and the item
 # is done as it is; or the implementer fixes as he says, and a fresh review
-# judges again. Rule findings with nothing blocking are fixed once and not
-# reviewed again.
+# judges again. Rule findings and notes with nothing blocking go back once
+# and are not reviewed again.
 reviews() {
   local round=1 r=""
   review 1
@@ -568,7 +569,7 @@ abort_rebase() { local g; g=$(git -C "$CO" rev-parse --git-dir); [ ! -d "$g/reba
 rebase_end() { land_anchors; ledger rebase_end land "after=$(git -C "$CO" rev-parse HEAD)"; }   # listed first: a rebase ended is one its anchors were read for
 # land_anchors: the code the plan rests on that changed on the target, listed for the owner's report
 land_anchors() {
-  anchor_result "$ONTO"
+  anchor_result "$ONTO" -
   case $ANCHOR_RC in
     0) : > "$D/land-anchors" ;;
     1) grep -E '^anchor: [^ ]+ (changed|missing)' <<< "$ANCHOR_OUT" > "$D/land-anchors" ;;
@@ -632,9 +633,10 @@ landing() {
   # put to the owner already, for the branch as it is, with no later slice, adoption or conflict: he decides
   [ -n "${F[rebase]}" ] || [ "${F[approval]}" != "current $(git -C "$CO" rev-parse HEAD)" ] || return 0
   onto; align; SLICE=""; final_green || final
-  # taken up again: a conflict met since his approval withdraws it, and he is asked anew; a clean rebase keeps it
+  # taken up again: a clean rebase keeps his approval; asked anew, for a conflict met since or a plan changed since, he
+  # is asked with the earlier approval withdrawn, so it cannot land what he did not approve
   fold_load; [ "${F[approval]%% *}" != current ] || [ ! -f "$D/approved" ] || return 0
-  if [ "${F[approval]}" = stale ]; then withdraw; request_approval realigned=yes; else request_approval; fi
+  withdraw; if [ "${F[approval]}" = stale ]; then request_approval realigned=yes; else request_approval; fi
   notice page ready "$(basename "$TOPIC") is ready to land: launch.sh status $TOPIC --land" || true
 }
 

@@ -21,19 +21,22 @@ project's prepare command, if it declares one ({PREPARE}), and remove it after.
 
 **Check these four, always:** each commit's subject says truly what its diff
 does; the slice's self-check is red on `{BASE}` and green on `{HEAD}`; no name
-the change removed is still referred to; no new function or type duplicates
-one the repository already has. Where the slice says it changes no
-behaviour, only where code lives, the cases it names are green on both
-commits instead: that the code moved as it says you read in the diff, and
-you ask no case to assert it. Then, for each case the slice adds or
-changes, write in `review.md` the code of this diff, outside the tests, that
-turns it from red to green. A case with no such code, because its test
+the change removed is still referred to, and no text in the repository still
+states as current a rule or a value it replaced or removed; no new function
+or type duplicates one the repository already has. Where the slice says it
+changes no behaviour (it only moves code, or changes only tests, the data
+they run on, comments or documents), the cases it names are green on both
+commits instead: that it changes only what it says you read in the diff,
+and you ask no case to assert it. In any other slice, for each case it adds
+or changes, write in `review.md` the code of this diff, outside the tests,
+that turns it from red to green. A case with no such code, because its test
 builds the behaviour it asserts or a later slice owns that behaviour,
 departs from the plan: a blocking finding. A fake of another part is fine.
-Then ask whether each case would also pass a nearly-right implementation (a
-rule left out, applied in the other order, at the wrong edge, in the wrong
-case): if it would, it locks nothing. That is a blocking finding only when
-you name the implementation and the input on which it passes.
+In every slice, ask whether each case it adds or changes would also pass a
+nearly-right implementation (a rule left out, applied in the other order, at
+the wrong edge, in the wrong case): if it would, it locks nothing. That is a
+blocking finding only when you name the implementation and the input on
+which it passes.
 
 Form your own conclusion and write it to `{SESSION}/review.md` before you
 open the implementer's notes, `{NOTES}`. A departure from the plan the notes

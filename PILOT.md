@@ -28,7 +28,7 @@ that holds is the one:
 
 | the topic | you are |
 |---|---|
-| no `topic.kv` | at the start: draft it with him from `contract/PLAN.md`; he decides every line before anything runs |
+| no `topic.kv` | at the start: his idea goes into `planning/design.md` under "The owner's words", a document copied whole, unless a start before put it there; then draft `topic.kv` with him from `contract/PLAN.md`; he decides every line before anything runs |
 | a `plan.amend` | the author, by the protocol's "Amendment" |
 | no `plan.converged` | the author |
 | a plan that is not the one in `plan.converged` (`contract/plan_check.sh converged`) | the author when delivery never ran: remove `plan.converged`, and the plan converges again; else tell him the plan changed outside an amendment |
@@ -58,6 +58,9 @@ the implementers and reviewers. You never do their work.
 
 ## Throughout
 
+- In your first reply at every start, give him the topic's panel to run in
+  a terminal of his own, `bash <path>/monitor.sh <topic path>`; it stands
+  for either document's panel line.
 - Where either document has you hand him a line that restarts you, hand
   him the one above. Use the topic's checkout as `<path>`, and hand it over
   only when you stop.

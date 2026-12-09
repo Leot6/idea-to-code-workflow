@@ -19,32 +19,29 @@ odd() { # <file> <letter> <what> : every row of that letter a program cannot rea
 }
 
 facts_reading() {
-  local f="$TOPIC/planning/facts.md" row id fp d a v ok bad out rc commit
+  local f="$TOPIC/planning/facts.md" fps id fp d out rc commit; local -A ok=() bad=()
   READING=facts; N=0
   [ -f "$f" ] || open "there is no planning/facts.md"
   odd "$f" F fact
-  while IFS= read -r id; do [ -z "$id" ] || open "fact $id is listed more than once"; done \
-    < <(rows "$f" F | while IFS= read -r row; do row_id "$row"; done | sort | uniq -d)
-  while IFS= read -r row; do
-    [ -n "$row" ] || continue
-    id=$(row_id "$row")
-    fp=$(fact_fp "$TOPIC" "$row") || { open "fact $id lists an anchor that is not registered or cannot be read"; continue; }
-    ok=""; bad=""
-    for d in "$TOPIC"/planning/sessions/*/; do
-      d=${d%/}; [ "$(kvf "$d/dispatch.kv" kind)" = verify ] && ses_valid "$d" || continue
-      a=$(awk -F'\t' -v x="$id" '$1 == (x "") { print $2; exit }' "$d/assigned" 2>/dev/null)
-      [ "$a" = "$fp" ] || continue
-      v=$(kvf "$d/result.kv" "$id")
-      case $v in verified) ok=1 ;; disputed) bad=$d ;; esac
-    done
-    if [ -n "$bad" ]; then open "fact $id is disputed at its present text ($bad)"
-    elif [ -z "$ok" ]; then open "fact $id is not verified at its present text"; fi
-  done < <(rows "$f" F)
-  if [ -n "$AMEND" ]; then commit=$(hdr "$TOPIC/plan.amend" base | sed -n 1p)
+  fps=$(fact_fps "$TOPIC") || die "cannot make a temporary directory"
+  while IFS= read -r id; do [ -z "$id" ] || open "fact $id is listed more than once"; done < <(cut -f1 <<< "$fps" | sort | uniq -d)
+  # what the valid verify sessions answered, by the fact and the fingerprint each was given
+  while IFS= read -r d; do
+    while IFS=$'\t' read -r id fp; do
+      kv_get "$d/result.kv" "$id"; case $REPLY in verified) ok[$id $fp]=1 ;; disputed) bad[$id $fp]=$d ;; esac
+    done 2>/dev/null < "$d/assigned"
+  done < <(SINCE=0; sessions verify)
+  while IFS=$'\t' read -r id fp; do
+    [ -n "$id" ] || continue
+    if [ "$fp" = - ]; then open "fact $id lists an anchor that is not registered or cannot be read"
+    elif [ -n "${bad[$id $fp]:-}" ]; then open "fact $id is disputed at its present text (${bad[$id $fp]})"
+    elif [ -z "${ok[$id $fp]:-}" ]; then open "fact $id is not verified at its present text"; fi
+  done <<< "$fps"
+  if [ -n "$AMEND" ]; then commit=$BASE
   else commit=$(git -C "${KV[repo]}" rev-parse -q --verify "${KV[target]}^{commit}" 2>/dev/null); fi
   if [ -z "$commit" ]; then open "the commit to check the anchors against cannot be read"
   elif [ -f "$TOPIC/plan/anchors" ]; then
-    out=$(bash "$WF_ROOT/contract/anchor.sh" check "$TOPIC" "$commit" 2>&1); rc=$?
+    out=$(bash "$WF_ROOT/contract/anchor.sh" check "$TOPIC" "$commit" ${TIP:+"$TIP"} 2>&1); rc=$?
     case $rc in
       0) ;;
       1) while IFS= read -r a; do open "$a"; done < <(grep -E '^anchor: [^ ]+ (changed|missing) ' <<< "$out" | sed 's/^anchor: /anchor /') ;;
@@ -55,31 +52,27 @@ facts_reading() {
 }
 
 decisions_reading() {
-  local row id v f="$TOPIC/planning/decisions.md" g="$TOPIC/planning/design.md"
+  local i id v f="$TOPIC/planning/decisions.md" g="$TOPIC/planning/design.md"
   READING=decisions; N=0
   odd "$f" D decision
   while IFS= read -r id; do [ -z "$id" ] || open "decision $id is listed more than once"; done \
-    < <(rows "$f" D | while IFS= read -r row; do row_id "$row"; done | sort | uniq -d)
-  while IFS= read -r row; do
-    [ -n "$row" ] || continue
-    id=$(row_id "$row"); v=$(row_end "$row" 1)
-    case $v in
+    < <([ "${#D_ID[@]}" -eq 0 ] || printf '%s\n' "${D_ID[@]}" | sort | uniq -d)
+  for i in "${!D_ID[@]}"; do
+    case ${D_LAST[i]} in
       signed) ;;
-      proposed) open "decision $id is not signed" ;;
-      *) open "decision $id: its last cell is neither proposed nor signed" ;;
+      proposed) open "decision ${D_ID[i]} is not signed" ;;
+      *) open "decision ${D_ID[i]}: its last cell is neither proposed nor signed" ;;
     esac
-  done < <(rows "$f" D)
+  done
   [ -f "$g" ] || open "there is no planning/design.md"
   odd "$g" K fork
-  while IFS= read -r row; do
-    [ -n "$row" ] || continue
-    id=$(row_id "$row"); v=$(row_end "$row" 1)
+  while IFS= read -r id && IFS= read -r v; do
     if blank "$v"; then open "fork $id has no conclusion"
     elif [ "$v" = default ]; then :
-    elif [[ $v =~ ^D-[0-9]+$ ]]; then decision_signed "$TOPIC" "$v" || open "fork $id rests on $v, which is not a signed decision"
+    elif [[ $v =~ ^D-[0-9]+$ ]]; then decision_signed "$v" || open "fork $id rests on $v, which is not a signed decision"
     elif [[ $v =~ ^F-[0-9]+$ ]]; then row_of "$TOPIC/planning/facts.md" F "$v" > /dev/null || open "fork $id rests on $v, which is not a fact"
     else open "fork $id: its conclusion is not a fact, a decision or default"; fi
-  done < <(rows "$g" K)
+  done < <(rows "$g" K | cells 1)
   DECISIONS=$N
 }
 
@@ -92,27 +85,27 @@ structure_reading() {
     [ "$n" -gt 0 ] || open "plan_check.sh check failed"
   fi
   # a converged plan changes only as an amendment
-  if [ -z "$AMEND" ] && [ -f "$TOPIC/plan.converged" ] && [ "$(hdr "$TOPIC/plan.converged" hash | sed -n 1p)" != "$HASH" ]; then
+  if [ -z "$AMEND" ] && [ -f "$TOPIC/plan.converged" ] && { hdr_get "$TOPIC/plan.converged" hash; [ "$REPLY" != "$HASH" ]; }; then
     open "the plan changed after it converged and there is no plan.amend: a converged plan changes only as an amendment"
   fi
   cap=${KV[cap.commit_lines]:-}; maxc=${KV[slice.max_commits]:-8}; maxl=${KV[slice.max_diff_lines]:-2500}
   [ ! -f "$TOPIC/plan/order" ] || while IFS= read -r id || [ -n "$id" ]; do
     f="$TOPIC/plan/slices/$id.md"; [ -f "$f" ] || continue
     c=$maxc; lines=$maxl
-    if [ "$(hdr "$f" risk | sed -n 1p)" = high ]; then c=$((maxc / 2)); lines=$((maxl / 2)); fi
-    n=0; total=0
-    while IFS= read -r out; do
+    hdr_get "$f" risk; if [ "$REPLY" = high ]; then c=$((maxc / 2)); lines=$((maxl / 2)); fi
+    n=0; total=0; hdr_vals "$f" commit
+    for out in "${HDRS[@]}"; do
       out=${out%%[!0-9]*}; [ -n "$out" ] || continue
       n=$((n + 1)); total=$((total + out))
       [ -z "$cap" ] || [ "$out" -le "$cap" ] || open "slice $id: commit $n is estimated at $out lines, over the project's $cap"
-    done < <(hdr "$f" commit)
+    done
     [ "$n" -le "$c" ] || open "slice $id: $n commits, over the limit of $c"
     [ "$total" -le "$lines" ] || open "slice $id: $total estimated lines, over the limit of $lines"
   done < "$TOPIC/plan/order"
   if [ -n "$AMEND" ]; then
     # what delivery completed may not change, and stays first
     base="$TOPIC/planning/converged"
-    read -ra done_ids <<< "$(hdr "$TOPIC/plan.amend" 'done' | sed -n 1p)"
+    read -ra done_ids <<< "$DONE"
     [ "${#done_ids[@]}" -eq 0 ] || [ -d "$base" ] || open "there is no copy of the plan that converged, so the completed slices cannot be compared"
     for id in "${done_ids[@]}"; do
       pos=$((pos + 1))
@@ -120,7 +113,7 @@ structure_reading() {
       [ ! -d "$base" ] || cmp -s "$base/slices/$id.md" "$TOPIC/plan/slices/$id.md" || open "completed slice $id was changed"
     done
     # the slice under way has its commits on the branch: next, or dropped
-    id=$(hdr "$TOPIC/plan.amend" open | sed -n 1p)
+    hdr_get "$TOPIC/plan.amend" open; id=$REPLY
     [ -z "$id" ] || ! grep -qxF -- "$id" "$TOPIC/plan/order" || [ "$(sed -n "$((pos + 1))p" "$TOPIC/plan/order")" = "$id" ] \
       || open "slice $id was under way and its commits are on the branch: it comes next after the completed slices"
   fi
@@ -148,7 +141,7 @@ owned_changed() {
 # merged <lens> -> one line per finding id, "<id>\t<state>\t<session dir>\t<why>":
 # the most cautious of its instances (cannot be read, then blocking, then note)
 merged() {
-  findings "$TOPIC" "$1" | awk -F'\t' '
+  findings "$1" | awk -F'\t' '
     { r = ($2 == "unreadable") ? 3 : ($2 == "blocking") ? 2 : 1
       if (!($1 in rank) || r > rank[$1]) { rank[$1] = r; line[$1] = $0 } }
     END { for (id in line) print line[id] }' | sort
@@ -159,15 +152,15 @@ review_reading() {
   local lens id state d why last h
   READING=review; N=0
   for lens in $LENSES; do
-    [ -n "$(sessions "$TOPIC" review "$lens")" ] || { open "there is no result from the $lens review"; continue; }
+    [ -n "$(sessions review "$lens")" ] || { open "there is no result from the $lens review"; continue; }
     while IFS=$'\t' read -r id state d why; do
       [ -n "$id" ] && [ "$state" != note ] || continue
-      closed_by "$lens" "$id" > /dev/null && continue
+      ! closed_by "$lens" "$id" || continue
       if [ "$state" = blocking ]; then open "blocking finding $id is not closed: neither a re-read of this plan nor a signed decision says so"
       else open "finding $id of $(basename "$d") cannot be read as written ($why); it counts as blocking and is not closed"; fi
     done < <(merged "$lens")
     [ "$lens" != red ] || continue                   # red answers for no part of the plan
-    last=$({ sessions "$TOPIC" review "$lens"; sessions "$TOPIC" reread "$lens"; } | while IFS= read -r d; do
+    last=$({ sessions review "$lens"; sessions reread "$lens"; } | while IFS= read -r d; do
              printf '%s\t%s\n' "$(kvf "$d/dispatch.kv" t)" "$d"; done | sort -t "$(printf '\t')" -k1,1n | tail -1 | cut -f2)
     h=$(kvf "$last/dispatch.kv" plan)
     [ "$h" != "$HASH" ] || continue
@@ -193,8 +186,8 @@ executable_reading() {
 # rounds -> how many closing rounds ran (protocol.md, "The closing round")
 rounds() {
   local l d reviewed
-  reviewed=$(for l in $LENSES; do sessions "$TOPIC" review "$l"; done | while IFS= read -r d; do kvf "$d/dispatch.kv" plan; done)
-  { for l in $LENSES; do sessions "$TOPIC" reread "$l"; done; sessions "$TOPIC" execution; } \
+  reviewed=$(for l in $LENSES; do sessions review "$l"; done | while IFS= read -r d; do kvf "$d/dispatch.kv" plan; done)
+  { for l in $LENSES; do sessions reread "$l"; done; sessions execution; } \
     | while IFS= read -r d; do kvf "$d/dispatch.kv" plan; done | sort -u | grep -vxF -- "$reviewed" | grep -c .
 }
 
@@ -202,21 +195,21 @@ rounds() {
 # the title it gave: a decision that accepts the id accepts each of them
 instances() {
   local _x d why f
-  findings "$TOPIC" "$1" | awk -F'\t' -v x="$2" '$1 == (x "")' | while IFS=$'\t' read -r _x _x d why; do
+  findings "$1" | awk -F'\t' -v x="$2" '$1 == (x "")' | while IFS=$'\t' read -r _x _x d why; do
     f="$d/findings/$2.md"
     echo "    $(basename "$d"): $( [ -f "$f" ] && hdr "$f" title | sed -n 1p )${why:+  (cannot be read as written: $why)}"
   done
 }
 
 report() {
-  local row lens id state d why how
+  local i lens id state d why how
   echo "plan $HASH"
   [ ! -f "$TOPIC/plan/pins" ] || rows_good "$TOPIC/plan/pins" 3 | awk -F'\t' '{ print "pin " $1 " " $3 }'
   echo; echo "signed decisions"
-  while IFS= read -r row; do [ "$(row_end "$row" 1)" = signed ] && printf '  %s\n' "$row"; done < <(rows "$TOPIC/planning/decisions.md" D)
+  for i in "${!D_ID[@]}"; do [ "${D_LAST[i]}" != signed ] || printf '  %s\n' "${D_ROW[i]}"; done
   echo; echo "each lens"
   for lens in $LENSES; do
-    d=$(sessions "$TOPIC" review "$lens" | tail -1)
+    d=$(sessions review "$lens" | tail -1)
     if [ -n "$d" ]; then echo "  $lens: read to the end ($(basename "$d"))"; else echo "  $lens: NO RESULT"; fi
   done
   walks_init
@@ -231,7 +224,7 @@ report() {
   for lens in $LENSES; do
     while IFS=$'\t' read -r id state d why; do
       [ -n "$id" ] && [ "$state" != note ] || continue
-      how=$(closed_by "$lens" "$id") || how="OPEN"
+      how=OPEN; ! closed_by "$lens" "$id" || how=$HOW
       echo "  $id  $how  (about: $(about_of "$lens" "$id" | sed 's/ $//; s/^$/the whole plan/'))"; instances "$lens" "$id"
     done < <(merged "$lens")
   done
@@ -258,13 +251,14 @@ kv_load "$TOPIC/topic.kv"
 HASH=$(plan_hash "$TOPIC/plan") || die "cannot hash $TOPIC/plan"
 amendment
 [ -z "$AMEND" ] || LENSES=diff                    # its one reviewer reads the difference
-if [ "${2:-}" = report ]; then report; exit 0; fi
+if [ "${2:-}" = report ]; then records_init; report; exit 0; fi
 # signed, and not handed back since: it reads as it was signed, not against
 # the reviews of a plan it amended
-if [ -z "$AMEND" ] && [ "$(hdr "$TOPIC/plan.converged" hash 2>/dev/null | sed -n 1p)" = "$HASH" ]; then
+if [ -z "$AMEND" ] && { hdr_get "$TOPIC/plan.converged" hash; [ "$REPLY" = "$HASH" ]; }; then
   printf 'facts=0\ndecisions=0\nstructure=0\nreview=0\nexecutable=0\n'
-  echo "$PROG: plan $HASH converged: $(hdr "$TOPIC/plan.converged" signed | sed -n 1p)"; exit 0
+  hdr_get "$TOPIC/plan.converged" signed; echo "$PROG: plan $HASH converged: $REPLY"; exit 0
 fi
+records_init
 facts_reading; decisions_reading; structure_reading; review_reading; executable_reading
 printf 'facts=%s\ndecisions=%s\nstructure=%s\nreview=%s\nexecutable=%s\n' "$FACTS" "$DECISIONS" "$STRUCTURE" "$REVIEW" "$EXECUTABLE"
 echo "rounds=$(rounds)"

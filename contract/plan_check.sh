@@ -37,21 +37,21 @@ check_slice() { # <plan> <id> <1-based position in order>
       *) bad "slice $id: unknown header key: $k" ;;
     esac
   done < <(hdr_keys "$f")
-  [ "$(hdr "$f" after | wc -l)" -le 1 ] || bad "slice $id: after appears more than once"
-  read -ra afters <<< "$(hdr "$f" after | sed -n 1p)"
+  hdr_vals "$f" after; [ "${#HDRS[@]}" -le 1 ] || bad "slice $id: after appears more than once"
+  read -ra afters <<< "${HDRS[0]:-}"
   for v in "${afters[@]}"; do
-    n=$(line_of "$plan/order" "$v")
+    n=${ORDER_AT[$v]:-}
     if [ -z "$n" ]; then bad "slice $id: after names $v, which is not in order"
     elif [ "$n" -ge "$pos" ]; then bad "slice $id: after names $v, which does not come earlier in order"; fi
   done
-  [ "$(hdr "$f" risk | wc -l)" -le 1 ] || bad "slice $id: risk appears more than once"
-  v=$(hdr "$f" risk | sed -n 1p)
-  [ -z "$v" ] && [ "$(hdr "$f" risk | wc -l)" -eq 0 ] || [ "$v" = high ] || bad "slice $id: risk is \"$v\"; the only value is high"
-  n=0
-  while IFS= read -r v; do
+  hdr_vals "$f" risk; [ "${#HDRS[@]}" -le 1 ] || bad "slice $id: risk appears more than once"
+  v=${HDRS[0]:-}
+  [ "${#HDRS[@]}" -eq 0 ] || [ "$v" = high ] || bad "slice $id: risk is \"$v\"; the only value is high"
+  hdr_vals "$f" commit; n=0
+  for v in "${HDRS[@]}"; do
     n=$((n + 1))
     [[ $v =~ ^[1-9][0-9]*[[:space:]]+[^[:space:]] ]] || bad "slice $id: commit line $n is not \"<lines> <summary>\": $v"
-  done < <(hdr "$f" commit)
+  done
   [ "$n" -ge 1 ] || bad "slice $id: no commit line"
   for sec in "## What" "## Why" "## Self-check"; do
     section_filled "$f" "$sec"; rc=$?
@@ -77,7 +77,7 @@ check_pins() { # <plan>
 }
 
 check_anchors() { # <plan>
-  local plan=$1 id pin path start end name row ppath psha lines n
+  local plan=$1 id pin path start end name n; local -A lines=()
   [ -f "$plan/anchors" ] || return 0
   while IFS= read -r n; do
     bad "anchors line $n is not id, pin, path, start, end, name separated by TABs"
@@ -86,34 +86,46 @@ check_anchors() { # <plan>
     if ! is_id "$id" || ! is_pos_int "$start" || ! is_pos_int "$end" || [ "$start" -gt "$end" ]; then
       bad "anchor $id: its id is [A-Za-z0-9_-]+ and its lines are numbers, start <= end"; continue
     fi
-    row=$(pin_row "$plan" "$pin") || { bad "anchor $id: no pin named $pin"; continue; }
-    ppath=${row%%$'\t'*}; psha=${row#*$'\t'}
-    if [ "$(git -C "$ppath" cat-file -t "$psha:$path" 2>/dev/null)" != blob ]; then bad "anchor $id: $path is not a file at pin $pin"; continue; fi
-    lines=$(git -C "$ppath" show "$psha:$path" | awk 'END { print NR }')
-    [ "$lines" -ge "$end" ] || bad "anchor $id: $path has $lines lines at pin $pin, the region ends at $end"
+    pin_get "$plan" "$pin" || { bad "anchor $id: no pin named $pin"; continue; }
+    # a file's lines at its pin are counted once for all its anchors; nothing: it is not a file there
+    [ -n "${lines[$pin $path]+x}" ] || lines[$pin $path]=$(git -C "$PIN_PATH" cat-file blob "$PIN_SHA:$path" 2>/dev/null | awk 'END { print NR }') || lines[$pin $path]=""
+    n=${lines[$pin $path]}
+    [ -n "$n" ] || { bad "anchor $id: $path is not a file at pin $pin"; continue; }
+    [ "$n" -ge "$end" ] || bad "anchor $id: $path has $n lines at pin $pin, the region ends at $end"
   done < <(rows_good "$plan/anchors" 6)
   n=$(rows_good "$plan/anchors" 6 | cut -f1 | sort | uniq -d | tr '\n' ' ')
   [ -z "$n" ] || bad "anchors: an id appears twice: $n"
 }
 
+# ORDER_N: how many lines of order are that text; ORDER_AT: the first of them
+declare -A ORDER_N=() ORDER_AT=()
 cmd_check() {
   local id pos=0 f
   plan_of "$1"
+  # a file the check cannot read is counted: read as empty, a table would say there is nothing to check
+  for f in "$PLAN"/context.md "$PLAN"/invariants.md "$PLAN"/order "$PLAN"/pins "$PLAN"/anchors "$PLAN"/slices/*.md; do
+    [ ! -e "$f" ] || [ -r "$f" ] || bad "${f#"$PLAN"/} cannot be read"
+  done
   for f in context.md invariants.md; do [ -s "$PLAN/$f" ] || bad "$f is missing or empty"; done
   if [ ! -f "$PLAN/order" ]; then bad "no order file"
   else
     while IFS= read -r id || [ -n "$id" ]; do
+      pos=$((pos + 1)); [ -n "$id" ] || continue
+      ORDER_N[$id]=$(( ${ORDER_N[$id]:-0} + 1 )); [ -n "${ORDER_AT[$id]:-}" ] || ORDER_AT[$id]=$pos
+    done < "$PLAN/order"
+    pos=0
+    while IFS= read -r id || [ -n "$id" ]; do
       pos=$((pos + 1))
       is_id "$id" || { bad "order line $pos is not a slice id: \"$id\""; continue; }
-      [ "$(times_in "$PLAN/order" "$id")" -eq 1 ] || { bad "order lists $id more than once"; continue; }
+      [ "${ORDER_N[$id]}" -eq 1 ] || { bad "order lists $id more than once"; continue; }
       [ -f "$PLAN/slices/$id.md" ] || { bad "order lists $id, and slices/$id.md does not exist"; continue; }
       check_slice "$PLAN" "$id" "$pos"
     done < "$PLAN/order"
     [ "$pos" -ge 1 ] || bad "order is empty"
     for f in "$PLAN"/slices/*.md; do
       [ -e "$f" ] || continue
-      id=$(basename "$f" .md)
-      [ "$(times_in "$PLAN/order" "$id")" -ge 1 ] || bad "slices/$id.md is not listed in order"
+      id=${f##*/}; id=${id%.md}
+      [ -n "${ORDER_N[$id]:-}" ] || bad "slices/$id.md is not listed in order"
     done
   fi
   check_pins "$PLAN"
@@ -125,7 +137,7 @@ cmd_converged() {
   local want have
   plan_of "$1"
   [ -f "$TOPIC/plan.converged" ] || { echo "$PROG: no plan.converged: this plan has not converged"; exit 1; }
-  want=$(hdr "$TOPIC/plan.converged" hash | sed -n 1p)
+  hdr_get "$TOPIC/plan.converged" hash; want=$REPLY
   have=$(plan_hash "$TOPIC/plan") || die "cannot hash $TOPIC/plan"
   [ "$want" = "$have" ] && { echo "$PROG: the plan is the one that converged ($have)"; exit 0; }
   echo "$PROG: the plan changed after it converged: plan.converged says ${want:-nothing}, the plan is $have"; exit 1
@@ -151,7 +163,9 @@ cmd_topic() {
   for key in "${KV_ORDER[@]}"; do
     case $key in
       repo|target|branch|checkout|prepare|rules|notify.cmd) ;;
-      cap.commit_lines|cap.file_lines|slice.max_commits|slice.max_diff_lines|slice.max_files)
+      cap.file_lines)   # a number, then the project's own words for what one number does not say
+        is_pos_int "${KV[$key]%%[!0-9]*}" || bad "topic.kv: $key does not begin with a positive number: ${KV[$key]}" ;;
+      cap.commit_lines|slice.max_commits|slice.max_diff_lines|slice.max_files)
         is_pos_int "${KV[$key]}" || bad "topic.kv: $key is not a positive number: ${KV[$key]}" ;;
       commit.subject_regex)
         printf '' | grep -E -- "${KV[$key]}" > /dev/null 2>&1; [ $? -le 1 ] || bad "topic.kv: commit.subject_regex is not a valid extended regular expression" ;;
@@ -163,7 +177,7 @@ cmd_topic() {
         rest=${key#slice.}; id=${rest%%.*}; rest=${rest#*.}; role=${rest%%.*}; k=${rest#*.}
         { [ "$role" = implementer ] || [ "$role" = reviewer ]; } && case $k in backend|model|effort) true ;; *) false ;; esac || { bad "topic.kv: unknown key: $key"; continue; }
         [ -n "${KV[$key]}" ] || bad "topic.kv: $key has no value"
-        [ ! -f "$topic/plan/order" ] || [ "$(times_in "$topic/plan/order" "$id")" -ge 1 ] || bad "topic.kv: $key names slice $id, which the plan does not have" ;;
+        [ ! -f "$topic/plan/order" ] || grep -qxF -- "$id" "$topic/plan/order" || bad "topic.kv: $key names slice $id, which the plan does not have" ;;
       *.backend|*.model|*.effort)
         is_role "${key%.*}" || bad "topic.kv: unknown key: $key" ;;
       *) bad "topic.kv: unknown key: $key" ;;

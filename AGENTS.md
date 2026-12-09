@@ -67,6 +67,9 @@ protocols and prompts carry them to the sessions.
   the evidenced need; How: the change and scope; What: the benefit, cost and
   boundary. Keep each part
   short; do not pad simple answers or status reports with the template.
+  A decision put to the owner leads with one short case, in small numbers
+  and his own words, traced through each option to its result and its
+  cost: he rules from it when the rest is not in front of him.
 - **Deliver only the end state.** Match the document's language and style
   (English by default; Chinese only where load-bearing). Final code, comments,
   docs, commits, PRs and user-facing summaries do not narrate their own generation:
@@ -100,6 +103,7 @@ diagnosed, never re-run-to-green; commits are single-purpose.**
 - `bash tools/schedule.sh --self-test` — after a `tools/schedule.sh` or `tools/section.sh` edit.
 - `bash contract/self-check.sh` — after a `contract/` edit.
 - `bash report.sh --self-test` — after a `report.sh` edit.
+- `bash monitor.sh --self-test` — after a `monitor.sh` edit.
 - `bash runner/self-check.sh` — after a `runner/` edit (real tmux sessions).
 - `bash planning-workflow/self-check.sh` — after a `planning-workflow/` edit.
 - `bash delivery-workflow/self-check.sh` — after a `delivery-workflow/` edit;

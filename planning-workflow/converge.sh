@@ -12,7 +12,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 plan_of "$1"
 HASH=$(plan_hash "$TOPIC/plan") || die "cannot hash $TOPIC/plan"
 row=$(row_of "$TOPIC/planning/decisions.md" D "$2") || die "planning/decisions.md has no row $2"
-[ "$(row_end "$row" 1)" = signed ] || die "decision $2 is not signed"
+decisions_init; decision_signed "$2" || die "decision $2 is not signed"
 case $row in *"$HASH"*) ;; *) die "decision $2 does not carry the hash of the plan as it is now ($HASH): the owner signed another plan, or none" ;; esac
 
 out=$(bash "$HERE/converge_check.sh" "$TOPIC" 2>&1); rc=$?

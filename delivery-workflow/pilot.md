@@ -79,8 +79,8 @@ hold, the question is the owner's.
 ## Bringing a question to the owner
 
 Write it so the owner can rule from it alone, in plain words: the question in
-a sentence; why it needs the owner; the options, each with what it delivers
-and a concrete example traced through it; your recommendation and the
+a sentence; one short case with its numbers, traced through each option to
+its result and its cost; why it needs the owner; your recommendation and the
 strongest argument against it; what you verified and what you only inferred.
 Relay the answer word for word: `rule --text "<the owner's words>"`, with
 `--topic` when the owner means every slice from here on, and `--accept` only

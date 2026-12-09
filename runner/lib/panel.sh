@@ -23,6 +23,14 @@ PANEL_COLOR=0
 # panel_color <1 to refuse colour>: colour only on a terminal
 panel_color() { PANEL_COLOR=0; [ "${1:-0}" = 1 ] || [ -n "${NO_COLOR:-}" ] || [ ! -t 1 ] || PANEL_COLOR=1; }
 paint() { if [ "$PANEL_COLOR" -eq 1 ]; then printf '\033[%sm%s\033[0m' "$1" "$2"; else printf '%s' "$2"; fi; }   # <code> <text>
+# panel_args <argument>...: a stage panel's own, <topic> [--once] [--no-color]:
+# sets ARG and ONCE and settles the colour; rc 1 on anything else
+panel_args() {
+  local a plain=0; ONCE=0; ARG=""
+  for a; do case $a in --once) ONCE=1 ;; --no-color) plain=1 ;; -*) return 1 ;; *) [ -z "$ARG" ] || return 1; ARG=$a ;; esac; done
+  [ -n "$ARG" ] && panel_color "$plain"
+}
+mark() { case $1 in done) paint 32 "$2✓" ;; now) paint 36 "$2▶" ;; red) paint 31 "$2✗" ;; none) paint 2 "$2–" ;; *) paint 2 "$2○" ;; esac; }   # <state> <name>
 
 # dwidth <text> -> the columns it takes: an escape none, a character one
 dwidth() {
@@ -86,13 +94,25 @@ against() { printf '%s of %s → %s left' "$(dur "$1")" "$(dur "$2")" "$(dur $((
 at() { date -d "@$1" "+$2" 2>/dev/null || date -r "$1" "+$2" 2>/dev/null; }   # <epoch> <format>: local time, GNU or BSD date
 when() { perl -MPOSIX -pe 's/\@(\d+)\@/strftime("%m-%d %H:%M", localtime($1))/ge'; }   # every @<epoch>@ in the text, as local time
 
-# panel_head <title> <path> <live: 1 or 0> <now>: the title, the time, the path
+# panel_head <title> <path> <live: 1 or 0> <now> [<state>]: the title, the
+# time, the path; over them, for a program that reads one frame, the state
 panel_head() {
   local live=""; [ "$3" != 1 ] || live="⟳2s · "
+  [ -z "${5:-}" ] || [ "$3" = 1 ] || echo "state=$5"
   lr "$(paint 1 "$1")" "$(paint 2 "read-only · $live$(at "$4" '%m-%d %H:%M')")"
   printf '%s\n' "$(paint 2 "  $(clip_left $((PANEL_WIDTH - 2)) "$(tilde "$2")")")"
   rule
 }
+
+# recent <of what> <words for none>: the rows on its input, each moment
+# written @<epoch>@, under their heading
+recent() {
+  local l n=0
+  printf '%s  %s\n' "$(paint 2 recent)" "$(paint 2 "($1, last 8)")"
+  while IFS= read -r l; do n=1; clip "$PANEL_WIDTH" "$(rtrim "$l")"; printf '\n'; done < <(when)
+  [ "$n" -eq 1 ] || printf '  %s\n' "$(paint 2 "($2)")"
+}
+panel_foot() { rule; paint 2 "$1"; printf '\n'; }   # <what the panel reads and never does>
 
 # --- sessions, as the runner records them ---------------------------------------
 

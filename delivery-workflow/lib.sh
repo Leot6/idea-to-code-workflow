@@ -10,7 +10,8 @@ WF_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # written is not read
 complete() {
   [ -s "$1" ] || return 0
-  if [ "$(tail -c 1 "$1" | od -An -tx1 | tr -d ' \n')" = 0a ]; then cat "$1"; else sed '$d' "$1"; fi
+  local end; { end=$(tail -c 1 "$1"; echo .); } 2> /dev/null   # the dot keeps the newline a substitution drops
+  if [ "$end" = $'\n.' ]; then cat "$1"; else sed '$d' "$1"; fi
 }
 
 # snapshot <topic>: KV and KV_ORDER from the run's copy of topic.kv
@@ -47,13 +48,17 @@ leave() {
   } | LC_ALL=C sort -u > "$1/delivery/leftovers.tmp.$$" && mv "$1/delivery/leftovers.tmp.$$" "$1/delivery/leftovers"
 }
 
+# check_name <topic> -> the name of its temporary checkout, beside the repository
+check_name() { printf '%s-%s-check' "$(basename "${KV[repo]}")" "$(basename "$1")"; }
+
 # green <topic> <gate> <commit> <fingerprint>: rc 0 when a record shows that
 # gate green on that commit: exit code 0, HEAD the commit before and after,
-# the tree clean before and after, and the command the one declared now
+# the tree clean before and after, the command the one declared now, and, for
+# a final gate, the run made in the temporary checkout
 green() {
   [ -f "$1/delivery/gates.tsv" ] || return 1
-  complete "$1/delivery/gates.tsv" | awk -F'\t' -v g="$2" -v c="$3" -v f="$4" '
-    NF == 12 && $2 == g && $3 == "0" && $6 == c && $7 == c && $8 == "1" && $9 == "1" && $12 == f { ok = 1; exit }
+  complete "$1/delivery/gates.tsv" | awk -F'\t' -v g="$2" -v c="$3" -v f="$4" -v t="/$(check_name "$1")" '
+    NF == 12 && $2 == g && $3 == "0" && $6 == c && $7 == c && $8 == "1" && $9 == "1" && $12 == f && (g !~ /^final[.]/ || substr($10, length($10) - length(t) + 1) == t) { ok = 1; exit }
     END { exit !ok }'
 }
 
@@ -72,7 +77,7 @@ ledger() { # <kind> <slice or -> [<key=value>]... [<free text, last>]
   local row f
   row="$(date +%s)"$'\t'"$1"$'\t'"${2:--}"$'\t'"$(git -C "$CO" rev-parse -q --verify HEAD 2>/dev/null || echo -)"$'\t'"$PLAN"
   shift 2
-  for f in "$@"; do row+=$'\t'"$(printf '%s' "$f" | tr '\t\n' '  ')"; done
+  for f in "$@"; do row+=$'\t'${f//[$'\t\n']/ }; done
   printf '%s\n' "$row" >> "$TOPIC/delivery/ledger.tsv" \
     || { echo "$PROG: the ledger could not take this row: $row" >&2; exit 30; }
 }
@@ -86,8 +91,8 @@ HANDED="overloaded operator limit_unknown"   # a step the runner handed back: it
 # lines (protocol.md, "What a program reads"); fold_load puts them in F. A
 # program loads them where it decides and never keeps them across rows it writes.
 fold_ledger() {
-  complete "$TOPIC/delivery/ledger.tsv" 2>/dev/null | awk -F'\t' -v order="$(tr '\n' ' ' < "$TOPIC/plan/order" 2>/dev/null)" \
-    -v handed="$HANDED" -v amend="$([ ! -e "$TOPIC/plan.amend" ] || echo 1)" '
+  local order amend="" ids=(); mapfile -t ids 2> /dev/null < "$TOPIC/plan/order"; printf -v order '%s ' "${ids[@]}"; [ ! -e "$TOPIC/plan.amend" ] || amend=1
+  complete "$TOPIC/delivery/ledger.tsv" 2>/dev/null | awk -F'\t' -v order="$order" -v handed="$HANDED" -v amend="$amend" '
     function f(k,   i) { for (i = 6; i <= NF; i++) if (index($i, k "=") == 1) return substr($i, length(k) + 2); return "" }
     function opened(x) { return x == "running" || (x != "" && index(" " handed " ", " " x " ")) }
     BEGIN { n = split(order, o, " "); for (i = 1; i <= n; i++) pos[o[i]] = i }
@@ -137,7 +142,7 @@ notice() { bash "$WF_ROOT/runner/run.sh" notify "$1" "$2" "$3" ${KV[notify.cmd]:
 # A screen goes beside the record, never into it; a park without one clears it.
 park() {
   local p="$TOPIC/delivery/park" detail t
-  detail=$(printf '%s' "$2" | tr '\t\n' '  ')
+  detail=${2//[$'\t\n']/ }
   # a park that stands already, its row too, is not written again; only a notice it never sent is owed
   if [ "$(kvf "$p" resolved) $(kvf "$p" reason) $(kvf "$p" slice) $(kvf "$p" step)" != "0 $1 ${SLICE:--} ${STEP:--}" ] \
      || ! complete "$TOPIC/delivery/ledger.tsv" | awk -F'\t' '$2 == "park" { p = NR } $2 == "unpark" { u = NR } END { exit !(p > u) }'; then

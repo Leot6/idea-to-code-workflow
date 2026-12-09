@@ -18,6 +18,7 @@ printf '1\tcaps\tbash tools/check_caps.sh --self-test && bash tools/check_caps.s
 printf '1\ttools:scheduler\tbash tools/schedule.sh --self-test\n' >> "$M"
 printf '3\tcontract\tbash contract/self-check.sh\n' >> "$M"
 printf '1\treport\tbash report.sh --self-test\n' >> "$M"
+printf '2\tmonitor\tbash monitor.sh --self-test\n' >> "$M"
 for suite in runner/self-check.sh planning-workflow/self-check.sh delivery-workflow/self-check.sh; do
   bash "$ROOT/$suite" --manifest >> "$M" || exit 2
 done

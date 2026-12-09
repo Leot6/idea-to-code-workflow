@@ -5,8 +5,8 @@
 #   gate.sh <topic> slice <checkout> [<base>] [--pristine] the slice gates, on HEAD alone or <base>..HEAD
 #   gate.sh <topic> final <checkout> <base> [--pristine]   the final gates, on <base>..HEAD
 #
-# Exit: 0 every gate green · 1 a gate red, or green on a checkout that was not
-# clean or whose HEAD it moved, which proves nothing · 2 refused.
+# Exit: 0 every gate passed · 1 a gate red, or passed on a checkout that was
+# not clean or whose HEAD it moved, which proves nothing · 2 refused.
 set -uo pipefail
 export LC_ALL=C
 PROG=gate
@@ -46,6 +46,7 @@ for key in "${KV_ORDER[@]}"; do
   if [ "$ha" != "$HEAD" ] || [ "$cb$ca" != 11 ]; then
     echo "$PROG: $name passed on ${HEAD:0:12}, but the checkout was not clean or HEAD moved, so the run proves nothing: commit or remove what is left, then run it again"; exit 1
   fi
-  echo "$PROG: $name green on ${HEAD:0:12}"
+  if [ "$GROUP" = final ] && [ "${CO##*/}" != "$(check_name "$TOPIC")" ]; then echo "$PROG: $name passed on ${HEAD:0:12} in this checkout, a trial: the conductor runs it again in a checkout of the commit alone"
+  else echo "$PROG: $name green on ${HEAD:0:12}"; fi
 done
 exit 0

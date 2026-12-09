@@ -6,8 +6,8 @@ set -uo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
-SECTIONS=(gate conductor-core conductor-checks resume align adopt landing launch supervise crash-slice crash-landing monitor)
-WEIGHTS=(1 11 10 14 25 4 12 28 3 15 25 10)
+SECTIONS=(gate conductor-core conductor-checks resume align adopt landing launch supervise crash-slice crash-redo crash-landing crash-review crash-rebase crash-approval crash-cleanup monitor)
+WEIGHTS=(1 11 10 14 25 4 12 28 3 15 12 15 10 8 12 15 10)
 . "$ROOT/tools/section.sh"
 section_cli delivery "$@"
 GATE="$HERE/gate.sh"
@@ -103,6 +103,11 @@ git -C "$REPO" commit -q --allow-empty -m third; C3=$(git -C "$REPO" rev-parse H
 run bash "$GATE" "$TP" final "$REPO" "$C1"
 is "from that base, however far back, up to HEAD" "$(sed -n 2p "$(cut -f11 "$TP/delivery/gates.tsv")")" "range=$C1..$C3"
 git -C "$REPO" reset -q --hard "$C2"
+fresh_records; ln -s "$T" "$T/by-link"; git -C "$REPO" worktree add -q --detach "$REPO-topic-x-check" "$C2"
+printf 'repo=%s\ntarget=main\nbranch=topic-x\ngate.final.f=true\n' "$T/by-link/repo" > "$TP/delivery/topic.kv"
+run bash "$GATE" "$TP" final "$REPO-topic-x-check" "$C1"; run bash "$GATE" "$TP" final "$REPO-topic-x-check" "$C1"
+is "in the temporary checkout it is green, the repository named through a link or not: it does not run again" "$(rows)" "final.f:0 "
+git -C "$REPO" worktree remove --force "$REPO-topic-x-check"; rm "$T/by-link"
 
 fi; section_end
 # an implementer that makes the slice's one commit and runs the gates it is told to; a reviewer that finds it conforms
@@ -135,6 +140,13 @@ topic() { # <name> [<slice id>]: a fresh product repository and topic; sets TP, 
   set +e
 }
 signed() { printf 'hash: %s\ntime: 1\nsigned: d1\n' "$(bash "$ROOT/contract/plan_check.sh" hash "$TP")" > "$TP/plan.converged"; }
+own_pin() { # <name>: as after an amendment: the topic branch has a commit, the pin tip there, and on it an anchor (a2) of a region only the branch has
+  set -e
+  printf 'own\n' > "$CO/own.txt"; git -C "$CO" add own.txt; git -C "$CO" commit -q -m "the topic's own"; git -C "$T/$1-repo" worktree add -q --detach "$T/$1-tip" "$1"
+  printf 'base: %s\n' "$(git -C "$T/$1-repo" rev-parse main)" > "$TP/plan.amend"
+  bash "$ROOT/contract/anchor.sh" pin "$TP" tip "$T/$1-tip" > /dev/null; bash "$ROOT/contract/anchor.sh" add "$TP" tip own.txt 1 1 own > /dev/null; rm "$TP/plan.amend"
+  set +e
+}
 two_commits() { awk '{ print } $0 == "commit: 1 count to three" { print "commit: 1 and four" }' "$TP/plan/slices/s1.md" > "$T/s1.md" && mv "$T/s1.md" "$TP/plan/slices/s1.md"; }
 until_status() { # <state> <seconds>: wait until launch.sh status reads that state
   local i; for ((i = 0; i < $2 * 5; i++)); do case $(bash "$LAUNCH" status "$TP" 2>/dev/null | head -1) in "state=$1"|"state=$1 "*) return 0 ;; esac; sleep 0.2; done; return 1
@@ -208,17 +220,31 @@ EOF
 }
 from() { rm -rf "${T:?}/${1:?}" "${T:?}/${1:?}"[.-]*; cp -a "$T/keep.$1"/*/"$2"/. "$T/"; TP="$T/$1"; CO="$T/$1-repo-$1"; }   # <name> <copy>: topic <name> as stops kept it at that copy
 decided() { # what a run decided, as another run can repeat it: its rows but launches and waits, without clocks; what each session was sent; the refs; the notes
-  local f
+  local f; local -a in=("$TP"/delivery/sessions/*/input.*.md); [ -e "${in[0]}" ] || in=()
   { awk -F'\t' '$2 != "launch" && !($2 == "session" && /\thow=wait(\t|$)/) { o = $2 " " $3 " " $4 " " $5; for (i = 6; i <= NF; i++) if ($i ~ /^[a-z_.]+=/ && $i !~ /^waited=/) o = o " " $i; print o }' "$TP/delivery/ledger.tsv" 2> /dev/null
-    for f in "$TP"/delivery/sessions/*/input.*.md; do [ ! -e "$f" ] || echo "input ${f#"$TP"/delivery/sessions/} $(norm < "$f" | git hash-object --stdin | cut -c1-12)"; done
-    git -C "$TP-repo" for-each-ref --format='ref %(refname) %(objectname)'; echo "notes $({ norm < "$TP/delivery/notes.md"; } 2> /dev/null | git hash-object --stdin | cut -c1-12)"
+    norm input "$TP/delivery/sessions/" "${in[@]}"
+    git -C "$TP-repo" for-each-ref --format='ref %(refname) %(objectname)'; norm notes "$TP/delivery/notes.md" "$TP/delivery/notes.md"
     sed 's/^/anchors /' "$TP/delivery/land-anchors" 2> /dev/null; sed -n 's/.*kept at \([^:]*\):.*/\1/p' "$TP/delivery/notes.md" 2> /dev/null | while read -r f; do echo "kept $(git -C "$TP-repo" rev-parse -q --verify "$f^{tree}")"; done; } | norm
 }
-norm() { # each commit or tree named by its tree, each clock reading by #
-  local l s; while IFS= read -r l; do
-    while [[ $l =~ (^|[^0-9a-f])([0-9a-f]{40})([^0-9a-f]|$) ]]; do s=${BASH_REMATCH[2]}; l=${l//$s/T:$(git -C "$TP-repo" rev-parse -q --verify "$s^{tree}" 2> /dev/null | cut -c1-12)}; done
-    printf '%s\n' "$l"; done | sed -E 's/[0-9]{10}(\.[0-9]+)?/#/g'
-}
+# norm [<label> <prefix> <file>...]: its input's whole lines, each commit or tree named by its tree and each clock
+# reading by #; with files, "<label> <file less prefix> <the blob hash of its lines so written>" for each. One git
+# names every tree, one more hashes every file.
+norm() { perl -e '
+  use strict; use File::Temp qw(tempfile); my ($repo, $label, $pre, @files) = @ARGV; my (%tree, @texts);
+  sub git { my ($in, @arg) = @_; my ($fh, $fn) = tempfile(UNLINK => 1); print $fh $in; close $fh; open(my $save, "<&", \*STDIN);
+    open(STDIN, "<", $fn); open(my $g, "-|", "git", @arg) or die; my @o = <$g>; close $g; open(STDIN, "<&", $save); chomp @o; @o }
+  sub trees { my %new; for (@_) { $new{$1} = 1 while /(?<![0-9a-f])([0-9a-f]{40})(?![0-9a-f])/g } my @q = grep { !exists $tree{$_} } sort keys %new;
+    return unless @q; my @o = git(join("", map { "$_^{tree}\n" } @q), "-C", $repo, "cat-file", "--batch-check=%(objectname)");
+    @tree{@q} = map { /^([0-9a-f]{12})[0-9a-f]{28}$/ ? $1 : "" } @o }
+  sub line { my $l = shift; while ($l =~ /(?<![0-9a-f])([0-9a-f]{40})(?![0-9a-f])/) { my $s = $1; trees($s); $l =~ s/\Q$s\E/T:$tree{$s}/g }
+    $l =~ s/[0-9]{10}(?:\.[0-9]+)?/#/g; "$l\n" }
+  { local $/; if (!defined $label) { push @texts, <STDIN> // "" } for (@files) { my $t = ""; if (open(my $h, "<", $_)) { $t = <$h> // "" } push @texts, $t } }
+  trees(@texts); @texts = map { join "", map { line($_) } /([^\n]*)\n/g } @texts;
+  if (!defined $label) { print @texts; exit }
+  my @fn = map { my ($fh, $fn) = tempfile(UNLINK => 1); print $fh $_; close $fh; $fn } @texts;
+  my @h = @fn ? git("", "hash-object", "--no-filters", "--", @fn) : ();
+  for my $i (0 .. $#files) { my $rel = substr($files[$i], length $pre); print join(" ", grep { length } $label, $rel, substr($h[$i], 0, 12)), "\n" }
+' "$TP-repo" "$@"; }
 sig() { # <want> <got> <kept> -> how got ends otherwise: park=<reason> when its last run parked where the whole run did not and, from the kept copy, did nothing else; a word for each line one has and the other not, +<first word> for got's, -<first word> for the other's, xN for N alike; rc=<n> when its last run ended otherwise
   local base=$1 head="" a b
   a=$(grep '^rc ' "$1" | tail -1 | cut -d' ' -f3); b=$(grep '^rc ' "$2" | tail -1 | cut -d' ' -f3)
@@ -319,8 +345,12 @@ run bash "$CONDUCTOR" "$TP"; expect "a finding whose line and file disagree" 0
 is "counts as blocking: it is fixed and reviewed again" "$(reviews)" "findings conforms "
 topic t6; BASE6=$(git -C "$CO" rev-parse HEAD)
 reviewer "turn() { $(finding 1 note) result status=done verdict=conforms finding.1=note; end_turn; }"
-run bash "$CONDUCTOR" "$TP"; expect "a note" 0
-is "is left as it is" "$(reviews)$(git -C "$CO" rev-list --count "$BASE6..t6")" "conforms 1"
+run bash "$CONDUCTOR" "$TP"; expect "a note with nothing blocking goes to the implementer" 0
+is "once, and is not reviewed again" "$(reviews)$(git -C "$CO" rev-list --count "$BASE6..t6")" "conforms 2"
+topic t121
+reviewer "turn() { if [ \"\$(basename \"\$DIR\")\" = s1-reviewer-1 ]; then $(finding 1 blocking) $(finding 2 note) result status=done verdict=findings finding.1=blocking finding.2=note; else result status=done verdict=conforms; fi; end_turn; }"
+run bash "$CONDUCTOR" "$TP"
+is "a note beside a blocking finding goes back with it" "$(reviews)$(grep -o 'findings/[12][.]md' "$TP/delivery/sessions/s1-implementer-1.fix.s1-reviewer-1" | sort -u | grep -c .)" "findings conforms 2"
 topic t7; reviewer "turn() { printf 'edited\\n' >> a.txt; result status=done verdict=conforms; end_turn; }"
 run bash "$CONDUCTOR" "$TP"; expect "a reviewer that changes the checkout" 20
 is "stops the topic" "$(kvf "$TP/delivery/park" reason)" "reviewer_changed_code"
@@ -412,6 +442,7 @@ run bash "$CONDUCTOR" "$TP"; expect "a reviewer who finds the plan must change" 
 is "hands it back to planning" "$(kvf "$TP/delivery/park" reason) $(hdr_cause "$TP/plan.amend") $(grep -c 'reviewer of slice s1' "$TP/plan.amend")" "plan_amend reviewer 1"
 is "saying where all of the reviewer's why is" "$(grep -c "in full in $TP/delivery/sessions/s1-reviewer-1/amend.md" "$TP/plan.amend")" "1"
 is "and that slice s1 was under way" "$(sed -n 's/^open: //p' "$TP/plan.amend")" "s1"
+is "and where the topic branch starts and where it stands" "$(sed -n 's/^base: //p;s/^tip: //p' "$TP/plan.amend" | tr '\n' ' ')" "$(git -C "$CO" merge-base main HEAD) $(git -C "$CO" rev-parse HEAD) "
 sed '$d' "$TP/delivery/ledger.tsv" > "$TP/l" && mv "$TP/l" "$TP/delivery/ledger.tsv"; rm "$TP/delivery/park" "$TP/plan.amend"
 run bash "$CONDUCTOR" "$TP"; expect "a conductor that stopped between recording that review and parking" 20
 is "hands it back when started again" "$(kvf "$TP/delivery/park" reason) $(hdr_cause "$TP/plan.amend")" "plan_amend reviewer"
@@ -648,12 +679,13 @@ NO_CHECKOUT=1 topic t93
 git -C "$T/t93-repo" worktree add -q --detach "$T/t93-pin" main
 bash "$ROOT/contract/anchor.sh" pin "$TP" product "$T/t93-pin" > /dev/null
 bash "$ROOT/contract/anchor.sh" add "$TP" product a.txt 1 1 one > /dev/null
-git -C "$T/t93-repo" worktree add -q -b t93 "$CO" main
+git -C "$T/t93-repo" worktree add -q -b t93 "$CO" main; own_pin t93
 implementer "turn() { printf 'x\\n' >> a.txt; git commit -q -am 'add a line'; ( cd '$T/t93-repo' && printf 'ONE\\ntwo\\n' > a.txt && git commit -q -am against ); mv '$T/t93-pin' '$T/t93-pin.gone'; result status=done; end_turn; }"
 run bash "$CONDUCTOR" "$TP"; expect "a landing anchor failure first parks" 20
 mv "$T/t93-pin.gone" "$T/t93-pin"; answered
 run bash "$CONDUCTOR" "$TP"; expect "restoring the pin retries the anchor reading" 0
 is "and records the changed anchor this time" "$(grep -c 'a1 changed' "$TP/delivery/land-anchors")" 1
+is "and not the anchor of the topic branch's own pin, which the target does not have" "$(grep -c a2 "$TP/delivery/land-anchors")" 0
 run bash "$LAUNCH" status "$TP" --land
 is "so the owner sees the changed-anchor section" "$(grep -c 'code the plan rests on that changed' <<< "$OUT")" 1
 
@@ -731,7 +763,7 @@ NO_CHECKOUT=1 topic t91
 git -C "$T/t91-repo" worktree add -q --detach "$T/t91-pin" main
 bash "$ROOT/contract/anchor.sh" pin "$TP" product "$T/t91-pin" > /dev/null
 bash "$ROOT/contract/anchor.sh" add "$TP" product a.txt 1 1 one > /dev/null
-git -C "$T/t91-repo" worktree add -q -b t91 "$CO" main
+git -C "$T/t91-repo" worktree add -q -b t91 "$CO" main; own_pin t91
 run bash "$CONDUCTOR" "$TP"; expect "a topic with anchors first reaches approval" 0
 ( cd "$T/t91-repo" && printf 'b\n' > b.txt && git add b.txt && git commit -q -m beside )
 git -C "$CO" rebase -q main
@@ -740,12 +772,21 @@ rule_park; mv "$T/t91-pin" "$T/t91-pin.gone"
 run bash "$CONDUCTOR" "$TP"; expect "an unreadable anchor while adopting a new base" 20
 is "is a tool fault, not a plan amendment" "$(kvf "$TP/delivery/park" reason)" anchors_unreadable
 is "and does not record adoption" "$(kinds | grep -c adopt)" 0
+mv "$T/t91-pin.gone" "$T/t91-pin"; answered; run bash "$CONDUCTOR" "$TP"; rule_park; run bash "$CONDUCTOR" "$TP"
+is "with the pin back it is adopted: the new base has no region of the topic branch's own pin, and the plan is not handed back for that" \
+  "$RC $(kinds | tr ' ' '\n' | grep -c '^adopt$')$([ -e "$TP/plan.amend" ] && echo ' amend')" "0 1"
 
 fi; section_end
 if section landing; then
 echo "the landing"
 topic t17; subst 's/^gate.final.lines=.*/gate.final.lines=false/' "$TP/topic.kv" "$TP/delivery/topic.kv"
 run bash "$CONDUCTOR" "$TP"; is "a final gate red on the topic's last commit, and red again once repaired, hands the plan back and asks for no approval" "$RC $(kvf "$TP/delivery/park" reason) $(hdr_cause "$TP/plan.amend") $(kinds | grep -c await_approval) $(finals)" "20 plan_amend final_gate 0 red repaired red "
+topic t119; subst 's/^gate.final.lines=.*/gate.final.lines=test -e built/' "$TP/topic.kv" "$TP/delivery/topic.kv"
+implementer "turn() { case \$DIR in */land-*) : > built; bash \"\$RUNNER/../delivery-workflow/gate.sh\" \"\$DIR/../../..\" final \"\$PWD\" main > /dev/null ;;
+    *) echo built > .gitignore; echo x >> a.txt; git add .gitignore; git commit -q -am x ;; esac; result status=done; end_turn; }"
+run bash "$CONDUCTOR" "$TP"; is "a final gate its repair passed in the topic checkout, on a file git ignores there, runs again on the commit alone: red, the plan goes back" "$RC $(kvf "$TP/delivery/park" reason) $(hdr_cause "$TP/plan.amend") $(finals)" "20 plan_amend final_gate red repaired red "
+topic t120; git -C "$T/t120-repo" worktree add -q --detach "$T/t120-repo-t120-check" main; : > "$T/t120-repo-t120-check/left"; run bash "$CONDUCTOR" "$TP"
+is "a temporary checkout that a conductor stopped in the middle of its gates left is taken over" "$RC $(tail -1 "$TP/delivery/ledger.tsv" | cut -f2)" "0 await_approval"
 topic t110; subst 's/^gate.final.lines=.*/gate.final.lines=grep -qx fixed a.txt/' "$TP/topic.kv" "$TP/delivery/topic.kv"
 implementer "turn() { if grep -qx fixed a.txt; then printf 'one\\nTWO\\nx\\nfixed\\n' > a.txt; git commit -q --amend -am mend; elif ! grep -qx x a.txt; then printf 'x\\n' >> a.txt; git commit -q -am x; ( cd '$T/t110-repo' && $against )
   elif ! git merge-base --is-ancestor main HEAD; then git rebase -q main > /dev/null 2>&1 || { printf 'one\\nTWO\\nx\\n' > a.txt; git add a.txt; GIT_EDITOR=true git rebase --continue > /dev/null 2>&1; }
@@ -773,6 +814,9 @@ is "ruled on, then reviewed twice blocking and accepted, the repair is put to th
 topic t54; run bash "$CONDUCTOR" "$TP"; C54=$(git -C "$T/t54-repo" rev-parse main); git -C "$T/t54-repo" checkout -q -b elsewhere; : > "$TP/delivery/approved"
 run bash "$CONDUCTOR" "$TP"; expect "a target no checkout has checked out" 0
 is "is moved itself, fast-forward, the branch checked out left where it was" "$(git -C "$T/t54-repo" log --format=%s -1 main) $(git -C "$T/t54-repo" rev-parse elsewhere)" "add line 1 $C54"
+topic t118; run bash "$CONDUCTOR" "$TP"; C118=$(git -C "$T/t118-repo" rev-parse main); : > "$TP/delivery/approved"; printf 'more\n' >> "$TP/plan/context.md"
+run bash "$CONDUCTOR" "$TP"; is "an approval given before the plan changed lands nothing: it is withdrawn and the owner asked anew" \
+  "$RC $(kinds | grep -c landed) $(git -C "$T/t118-repo" rev-parse main) $([ -e "$TP/delivery/approved" ] && echo approved)$(tail -1 "$TP/delivery/ledger.tsv" | cut -f2)" "0 0 $C118 await_approval"
 topic t55; run bash "$CONDUCTOR" "$TP"; C55=$(git -C "$T/t55-repo" rev-parse main); printf 'mine\n' >> "$T/t55-repo/a.txt"; : > "$TP/delivery/approved"
 run bash "$CONDUCTOR" "$TP"; expect "a change of the owner's in the target's checkout that the landing would overwrite" 20
 is "is left alone, and nothing lands" "$(kvf "$TP/delivery/park" reason) $(tail -1 "$T/t55-repo/a.txt") $(git -C "$T/t55-repo" rev-parse main)" "land_refused mine $C55"
@@ -870,9 +914,6 @@ is "the topic stays on its own, parked, its notice still repeated" \
 bash "$WF-l7/runner/run.sh" stop "$TP/delivery/sessions/s1-implementer-1" > /dev/null 2>&1
 run bash "$WF/delivery-workflow/launch.sh" launch "$TP" --adopt; expect "once the session has ended, it is" 0
 is "and the topic runs it" "$(kvf "$TP/delivery/workflow" commit)" "$(git -C "$WF" rev-parse HEAD)"
-NO_CHECKOUT=1 topic l17; signed; printf '1\tsession\ts1\t-\tp\trole=implementer\tdir=s1-implementer-1\thow=start\tinput=implement\tattempt=1\toutcome=running\n' > "$TP/delivery/ledger.tsv"
-run bash "$WF/delivery-workflow/launch.sh" launch "$TP" --adopt
-is "a ledger from before every step carried its key is not taken on by a later version" "$RC$([ -e "$TP/delivery/supervisor" ] && echo ' started')" "1"
 NO_CHECKOUT=1 topic l10; signed; implementer 'turn() { sleep 3; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
 run bash "$WF-l7/delivery-workflow/launch.sh" launch "$TP"; expect "launched from another topic's checkout of the workflow" 0
 is "the topic gets its own, named after the main checkout" "$(kvf "$TP/delivery/workflow" path)$([ -e "$WF-l7-l10" ] && echo ' nested')" "$WF-l10"
@@ -918,6 +959,10 @@ is "the old approval is not used for the replacement head: approval is asked aga
 is "and that old approval is gone" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
 NO_CHECKOUT=1 topic l14; signed
 run bash "$LAUNCH" launch "$TP" --in-place; until_status AWAITING_APPROVAL 60
+cp "$TP/plan/context.md" "$T/l14-context"; printf 'more\n' >> "$TP/plan/context.md"
+run bash "$LAUNCH" land "$TP"; expect "land refuses a plan changed since the owner signed it" 1 "not the one the owner signed"
+is "and records no approval" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
+mv "$T/l14-context" "$TP/plan/context.md"
 run bash "$LAUNCH" redo "$TP" --from s1 --text "do it again"; expect "a pending redo is recorded" 0
 run bash "$LAUNCH" land "$TP"; expect "land refuses while redo is pending" 1
 is "and cannot create a new approval for it" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
@@ -1003,7 +1048,6 @@ fi; section_end
 if section crash-slice; then
 echo "a slice whose implementer's session ends once it builds, then a blocking fix and a rule fix, its conductor stopped at any ledger row"
 stops "each row" c1 1 "22.notes" 'topic c1; acting :; judging fixes conforms; printf "%s\n" "eval \"orig_\$(declare -f turn)\"; turn() { b=\$(grep -cx built a.txt); orig_turn \"\$@\"; [ \"\$b\" != 0 ] || quit; }" >> "$TP.implementer"' C
-stops "a slice done again by the owner's redo, from the redo on" c7 '$2 == "launch" && NR > 1' "13.redo_kept 13.redo_reset 21.notes" 'topic c7; acting :; judging conforms conforms' C 'bash "$LAUNCH" redo "$TP" --from s1 --text again > /dev/null' C
 from c1 4.after; printf 'status=blocked\n' > "$TP/delivery/sessions/s1-implementer-1/result.kv"; run bash "$CONDUCTOR" "$TP"
 is "an implementer's result changed while the conductor was down is unreadable, and nothing is reviewed" "$RC $(kvf "$TP/delivery/park" reason) $(cut -f2 "$TP/delivery/ledger.tsv" | grep -cx review)" "20 session_unreadable 0"
 from c1 6.before; bash "$LAUNCH" amend "$TP" --text more > /dev/null; bash "$CONDUCTOR" "$TP" > /dev/null 2>&1; printf 'and a closing line\n' >> "$TP/plan/slices/s1.md"; rm "$TP/plan.amend"; answered; run bash "$CONDUCTOR" "$TP"
@@ -1014,14 +1058,30 @@ from c1 6.before; subst 's/^state=idle$/state=running/' "$TP/delivery/sessions/s
 run bash "$CONDUCTOR" "$TP"; mv "$WF/runner/run.inner.sh" "$WF/runner/run.sh"; is "one another runner still waits on parks with its step left open" "$RC $(kvf "$TP/delivery/park" reason) $(grep -F $'\tdir=s1-reviewer-1\t' "$TP/delivery/ledger.tsv" | tail -1 | grep -c $'\toutcome=running')" "20 session_unreadable 1"
 
 fi; section_end
+if section crash-redo; then
+echo "a slice done again by the owner's redo, its conductor stopped at any ledger row"
+stops "a slice done again by the owner's redo, from the redo on" c7 '$2 == "launch" && NR > 1' "13.redo_kept 13.redo_reset 21.notes" 'topic c7; acting :; judging conforms conforms' C 'bash "$LAUNCH" redo "$TP" --from s1 --text again > /dev/null' C
+fi; section_end
 if section crash-landing; then
 echo "landings, their conductor stopped at any ledger row"
 stops "a conflict resolved, with a blocking fix and a rule fix, from the rebase on" c2 '$2 == "rebase_begin"' "11.rebase_conflict" 'topic c2; acting "$against"; judging conforms fixes' C
 from c2 15.before; printf 'status=done\nverdict=conforms\nnote=late\n' > "$TP/delivery/sessions/land-reviewer-1/result.kv"; run bash "$CONDUCTOR" "$TP"
 is "a landing review's result changed while the conductor was down is unreadable, and not recorded" "$RC $(kvf "$TP/delivery/park" reason) $(awk -F'\t' '$2 == "review" && $3 == "land"' "$TP/delivery/ledger.tsv" | grep -c .)" "20 session_unreadable 0"
+fi; section_end
+if section crash-review; then
+echo "a second review that still blocks, its conductor stopped at any ledger row"
 RCS=" 20 0" stops "a second review that still blocks, accepted by the owner, from that review on" c3 '$2 == "review" && /\tround=2\t/' "" 'topic c3; acting "$against"; judging conforms always' C 'rule_ok accept' C
+fi; section_end
+if section crash-rebase; then
+echo "a rebase with no conflict, its anchor changed on the target, stopped at any ledger row"
 stops "a rebase with no conflict, its anchor changed on the target, from the rebase on" c4 '$2 == "rebase_begin"' "" 'topic c4; git -C "$T/c4-repo" worktree add -q --detach "$T/c4-pin" main; bash "$ROOT/contract/anchor.sh" pin "$TP" product "$T/c4-pin" > /dev/null; bash "$ROOT/contract/anchor.sh" add "$TP" product a.txt 1 1 one > /dev/null; acting '\''printf "ONE\ntwo\n" > a.txt && git commit -q -am beside'\''; judging conforms conforms' C
+fi; section_end
+if section crash-approval; then
+echo "an approval a later conflict withdraws, its conductor stopped at any ledger row"
 stops "an approval a later conflict withdraws, in the run after it" c5 '$2 == "launch" && NR > 1' "14.rebase_conflict" 'topic c5; acting :; judging conforms conforms' C '( cd "$T/c5-repo" && eval "$against" ); : > "$TP/delivery/approved"' C
+fi; section_end
+if section crash-cleanup; then
+echo "an approval, then a clean rebase, landed and cleaned away, stopped at any ledger row"
 END=cleanup stops "an approval, then a clean rebase, landed and cleaned away" c6 '$2 == "launch" && NR > 1' "17.unbranched 17.unchecked" 'topic c6; acting :; judging conforms conforms' C '( cd "$T/c6-repo" && printf "b\n" > b.txt && git add b.txt && git commit -q -m beside ); : > "$TP/delivery/approved"' C
 from c6 11.after; printf 'cause: owner\nbase: x\ndone: s1\nopen: \n\nwhy\n' > "$TP/plan.amend"; run bash "$LAUNCH" land "$TP"
 is "a hand-back written while the topic waited for approval, its park not yet: land is refused" "$RC $([ -e "$TP/delivery/approved" ] && echo approved)" "1 "
@@ -1075,6 +1135,8 @@ driven; frame; is "one its supervisor drives runs" "$(state_is)" RUNNING
 ses s1-implementer-1 waiting; frame; is "and waits while its step waits out a quota limit" "$(state_is)" LIMIT_WAIT
 pk blocked; frame; is "a park nobody answered stops it, whatever runs, and only a ruling answers it" "$(state_is) $(grep -c 'launch.sh rule' <<< "$OUT")" "PARKED 1"
 pk operator_stop; frame; is "a park a launch answers says so" "$(state_is) $(grep -c 'launch.sh rule' <<< "$OUT") $(grep -c 'launch.sh launch' <<< "$OUT")" "PARKED 0 1"
+pk plan_amend; : > "$TP/plan.amend"; frame; a=$(sed -n 's/^  next  *launch[.]sh \([a-z]*\).*/\1/p' <<< "$OUT"); rm "$TP/plan.amend"; frame
+is "a plan handed back is planning's to amend first; once it has converged again, the next step is a launch" "${a:-none} $(sed -n 's/^  next  *launch[.]sh \([a-z]*\).*/\1/p' <<< "$OUT")" "none launch"
 pk blocked 1; frame; is "an answered park stops nothing" "$(state_is)" LIMIT_WAIT
 mtopic b; led 900 launch -; led 890 start_check -; led 800 slice_done s1; led 700 slice_done s2; led 600 final_gate - result=green; led 560 await_approval - remote=none
 frame; is "final gates green, the topic waits for the owner's approval" "$(state_is)" AWAITING_APPROVAL

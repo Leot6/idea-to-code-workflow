@@ -65,22 +65,26 @@ EOF
   chmod +x "$T/task.sh"
   row() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$T/m"; }
   try() { if [ "$1" -eq 0 ]; then echo "  ok   $2"; else echo "  FAIL $2"; fails=$((fails + 1)); fi; }
+  mkdir "$T/tmp"
+  # a real run is a process of its own, and its scratch goes when it ends
+  sched() { ( TMPDIR=$T/tmp; run "$T/m" ) > "$T/result" 2>&1; }
   : > "$T/m"; row 1 short "bash $T/task.sh $T order short"; row 3 long "bash $T/task.sh $T order long"; row 2 middle "bash $T/task.sh $T order middle"
-  CHECK_JOBS=1 run "$T/m" > "$T/result" 2>&1; rc=$?
+  CHECK_JOBS=1 sched; rc=$?
   [ "$rc" -eq 0 ] && [ "$(cat "$T/order")" = $'long\nmiddle\nshort' ]; try "$?" "longest runs first"
   : > "$T/m"; for n in 1 2 3 4 5 6; do row 1 "task$n" "bash $T/task.sh $T bound task$n"; done
-  CHECK_JOBS=2 run "$T/m" > "$T/result" 2>&1; rc=$?
+  CHECK_JOBS=2 sched; rc=$?
   [ "$rc" -eq 0 ] && awk '{ n += $1; if (n > 2) over = 1 } END { exit over }' "$T/bound"; try "$?" "at most CHECK_JOBS commands overlap"
   : > "$T/m"; row 1 failing 'printf "  FAIL 1 at 100%%\r\n"; for c in 2 3 4 5 6; do echo "  FAIL $c"; done; exit 7'; row 2 completed "touch $T/completed"
-  GITHUB_ACTIONS=true run "$T/m" > "$T/result" 2>&1; rc=$?
+  GITHUB_ACTIONS=true sched; rc=$?
   [ "$rc" -eq 1 ] && [ -e "$T/completed" ] && grep -q '== failing: FAIL' "$T/result"; try "$?" "a failure is reported without hiding the rest"
   [ "$(grep '^::error::' "$T/result")" = '::error::failing: FAIL%0AFAIL 1 at 100%25%0D%0AFAIL 2%0AFAIL 3%0AFAIL 4%0AFAIL 5' ]
   try "$?" "on GitHub the failed section alone is annotated, with its first five failed cases, escaped"
+  [ -z "$(ls "$T/tmp")" ]; try "$?" "a run leaves no scratch behind"
   printf '%s\n' 'SECTIONS=(a b); . "$1/section.sh"; section_cli t --section a' 'if section a; then : $(( < 1 )); fi; section_end' \
     'if section b; then :; fi; section_end' section_ended > "$T/suite.sh"
   bash "$T/suite.sh" "$(dirname "${BASH_SOURCE[0]}")" > "$T/result" 2>&1; [ "$?" -eq 1 ] && grep -q 'FAIL section a ' "$T/result"; try "$?" "a suite whose selected section an error stopped before its end fails, naming it"
   if [ "$fails" -eq 0 ]; then rm -rf "$T"; else echo "self-test scratch: $T"; fi
-  echo "summary: $((5 - fails)) passed, $fails failed"
+  echo "summary: $((6 - fails)) passed, $fails failed"
   [ "$fails" -eq 0 ]
 }
 

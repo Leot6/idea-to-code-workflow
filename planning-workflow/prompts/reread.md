@@ -15,6 +15,10 @@ Read to the end:
   changes the answers point to, and any change to what this lens answers
   for: {OWNS}. Read those changed files whole. Other changes are other
   lenses' to judge. The format is described in {CONTRACT}.
+- `context.md` and every other part of the plan that serves what a change
+  serves, where a judgement needs them; the decision record, {DECISIONS},
+  to check a changed line against what the owner signed; the fact table,
+  {FACTS}, for a row a change or an answer cites.
 - the code, where a judgement needs it, at the review checkouts:
 {PINS}
 
@@ -24,7 +28,10 @@ Read to the end:
    that moves the problem elsewhere, narrows it, or only asserts, closes
    nothing. Write one line of reason per finding to `{SESSION}/tables.md`.
 2. Read those changes for what they bring: a fix is new, unreviewed text. A
-   problem one of them introduced is a new finding.
+   problem one of them introduced is a new finding; so is a part the plan
+   does not need ({CONTRACT}, "The plan") that one of them added or made
+   so. Trace the `## Why` of each slice they added or changed through the
+   code and the other slices without it.
 
 {FINDINGS_FORM}
 

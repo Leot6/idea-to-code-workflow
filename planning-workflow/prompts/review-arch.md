@@ -13,14 +13,16 @@ Read to the end:
 
 Enumerate first, then compare. Write three tables to `{SESSION}/tables.md`:
 
-1. Every guarantee in `invariants.md` → the slice that implements it → the
-   self-check that locks it. An empty cell is a finding. So is a self-check
-   that an implementation would pass with the rule left out, applied in the
-   other order, at the wrong edge, or in the wrong case: name that
-   implementation and the input at which it goes wrong; with that input
-   named, the finding blocks. A guarantee written as the steps that produce
-   it is such a finding when you can name a reordering that keeps every step
-   and breaks the outcome; without one it is a note.
+1. Every guarantee in `invariants.md` → the requirement it serves → the
+   slice that implements it → the self-check that locks it. An empty cell is
+   a finding. So is a self-check that an implementation would pass with the
+   rule left out, applied in the other order, at the wrong edge, or in the
+   wrong case: name that implementation and the input at which it goes
+   wrong; with that input named, the finding blocks. A guarantee written as
+   the steps that produce it is such a finding when you can name a
+   reordering that keeps every step and breaks the outcome; without one it
+   is a note. A guarantee the plan does not need ({CONTRACT}, "The plan")
+   blocks; its cases are then judged as cases.
 2. Every kind of value the plan introduces (a result, a state, an error) →
    where each one is handled. An empty cell is a finding.
 3. Every kind of thing the plan fixes for the code that the project's

@@ -13,7 +13,9 @@ commits, with the same subjects, in the same order, on top of `{ONTO}`. Where
 the topic's intent and the target's new change contradict each other, so
 that one of them has to give way, that is the owner's to decide: abort the
 rebase (`git rebase --abort`) and write the question to
-`{SESSION}/question.md` as Why, How and What with one concrete example.
+`{SESSION}/question.md` as Why, How and What, led by one short case with
+its numbers, in plain words, traced through each option to its result and
+its cost.
 
 Last of all write `{SESSION}/result.kv`: `status=done` when the branch is
 rebased, `status=blocked` when you handed a question to the owner.

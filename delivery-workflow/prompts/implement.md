@@ -29,11 +29,16 @@ Red: fix it and amend that commit. Green: go on to the next. Send the output
 of a build or test you run yourself to a file in `{SESSION}`, and read it,
 like a red gate's log, only for the exit code and the lines that say what
 failed. Follow the rules file and the code around you for style, names and
-comments. Before you write a helper the plan does not name, look for one the
-repository has. Before you report done, read your whole diff against the
-rules file. Make every commit yourself; hand one to a sub-agent only when
-that one commit is too large for this session. Never push, and never edit
-`topic.kv`, the workflow's files or a review's files.
+comments. A text elsewhere in the repository that states as current a rule,
+a value or a name your commit replaces or removes (a comment, a document, a
+test's name or message, a value a fixture derives from it) is part of that
+commit, named in the slice or not: search for them before you commit. One
+the plan forbids you to change is a question for the owner. Before you write
+a helper the plan does not name, look for one the repository has. Before you
+report done, read your whole diff against the rules file. Make every commit
+yourself; hand one to a sub-agent only when that one commit is too large
+for this session. Never push, and never edit `topic.kv`, the workflow's
+files or a review's files.
 
 **Keep the slice's progress** in `{PROGRESS}`, for a session that takes the
 slice over: Done (each commit and its gate), Remaining, Decisions (and why),
@@ -46,8 +51,8 @@ the slice's self-check is red while the change is missing or nearly right
 wrong case). Write it so, at those boundaries, against the code this slice
 changes: a test that builds the behaviour it asserts proves nothing, and a
 case this slice's change cannot turn green is a question for the owner.
-Where the slice says it changes no behaviour, only where code lives, add no
-case for the move: keep the cases it names green. Read
+Where the slice says it changes no behaviour, no case is red without it:
+keep the cases it names green, and add none to assert what it changed. Read
 code and documents whole before you rely on them, choose the simplest design
 that will last, and add no guard, flag or compatibility layer for a case the
 project's supported use cannot reach. Code, comments and commit messages
@@ -75,7 +80,9 @@ could not verify, what a later slice needs to know. Then, last of all, write
 - `status=blocked`, after writing `{SESSION}/question.md` so the owner can
   rule from it alone: Why (the question, what it touches, why it is his),
   How (the options, keeping things as they are among them, and which you
-  recommend), What (what each gains and costs), and one concrete example.
+  recommend), What (what each gains and costs), led by one short case
+  with its numbers, in plain words, traced through each option to its
+  result and its cost.
 - `status=plan_amend`, after writing `{SESSION}/amend.md`: why the plan
   cannot be followed as written, and which slices it concerns. Use it only
   when no cut of the commits lets each pass the gates on its own, or when

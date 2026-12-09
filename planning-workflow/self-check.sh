@@ -138,7 +138,7 @@ cat > "$G/planning/decisions.md" <<'EOF'
 EOF
 
 hash_of() { bash "$ROOT/contract/plan_check.sh" hash "$1"; }
-fp_of() { bash -c '. "$1/lib.sh"; fact_fp "$2" "$(row_of "$2/planning/facts.md" F "$3")"' _ "$HERE" "$1" "$2"; }
+fp_of() { bash -c '. "$1/lib.sh"; fact_fps "$2"' _ "$HERE" "$1" | awk -F'\t' -v x="$2" '$1 == (x "") { print $2; exit }'; }
 inputs_of() { bash -c '. "$1/lib.sh"; TOPIC=$2; kv_load "$2/topic.kv"; topic_inputs' _ "$HERE" "$1"; }   # <topic>: its rules and gates, as a read records them
 CLOCK=1000
 # ses <topic> <name> <kind> <lens> <plan hash> [status=<s>] <result line>...: a
@@ -197,10 +197,15 @@ perl -pi -e 's/return 10;/return 11;/' "$REPO/src/a.c"; git -C "$REPO" commit -q
 CHANGED=$(git -C "$REPO" rev-parse HEAD)
 git -C "$REPO" rm -q src/a.c && git -C "$REPO" commit -q -m "the file goes"
 git -C "$REPO" reset -q --hard "$BESIDE"
+# a topic branch from there, which changes the limit and then changes it again
+git -C "$REPO" checkout -q -b topic; perl -pi -e 's/return 10;/return 12;/' "$REPO/src/a.c"; git -C "$REPO" commit -q -am "the topic's limit"
+TIP1=$(git -C "$REPO" rev-parse HEAD)
+perl -pi -e 's/return 12;/return 13;/' "$REPO/src/a.c"; git -C "$REPO" commit -q -am "and again"; TIP2=$(git -C "$REPO" rev-parse HEAD)
+git -C "$REPO" checkout -q main
 amended() {
   fresh
   printf 'hash: %s\ntime: 2000\nsigned: planning/decisions.md D-1\n' "$H" > "$TP/plan.converged"
-  printf 'cause: implementer\nbase: %s\ndone: s1\n\nwhy\n' "$BESIDE" > "$TP/plan.amend"; cp -R "$PLAN" "$TP/planning/converged"
+  printf 'cause: implementer\nbase: %s\ntip: %s\ndone: s1\n\nwhy\n' "$FIRST" "$FIRST" > "$TP/plan.amend"; cp -R "$PLAN" "$TP/planning/converged"
   slice s3 "after: s2" "commit: 10 the missing case"; printf 's1\ns2\ns3\n' > "$PLAN/order"
   CLOCK=3000; replan
 }
@@ -231,6 +236,13 @@ fresh; rm -rf "$TP/planning/sessions/verify-1"; ses "$TP" review-meta-2 review m
 opens "only a verifier's verdict counts for a fact" "2 0 0 0 0" F-1 F-2
 fresh; edit "$TP/planning/facts.md" "/^| F-1 /s/| $A1 |/| nowhere-1 |/"; gate
 opens "a fact that lists an anchor nobody registered is not verified" "1 0 0 0 0" F-1
+fresh; A9=$(bash "$ANCHOR" add "$TP" product src/a.c 6 6 other > /dev/null && sed -n '$p' "$PLAN/anchors" | cut -f1)
+edit "$TP/planning/facts.md" "/^| F-1 /s/| $A1 |/| $A1, $A9,$A1 |/"; ses "$TP" verify-2 verify "" "$H" F-1=verified; assign "$TP" verify-2 F-1; gate
+expect "a fact that lists its anchors apart by commas, a blank after one or not, is verified like any other" 0
+fresh; printf 'p2\t%s\t%s\n' "$REVIEW" "$FIRST" >> "$PLAN/pins"; printf 'x-2\tp2\tsrc/a.c\t3\t3\treturn\n' >> "$PLAN/anchors"
+edit "$TP/planning/facts.md" "/^| F-1 /s/| $A1 |/| $A1 x-2 |/"; ses "$TP" verify-2 verify "" "$H" F-1=verified; assign "$TP" verify-2 F-1
+edit "$PLAN/pins" "/^p2/s/$FIRST/$BESIDE/"; gate
+is "an anchor is read at its own pin: a fact with two on one file, at two pins, is unverified once either pin reads otherwise" "$(reading facts) $(grep -c 'fact F-1 is not verified' <<< "$OUT")" "1 1"
 fresh; edit "$TP/planning/facts.md" '/^| F-1 /d'; sed -n '/^| F-1 |/s/a1/nowhere-1/p' "$HERE/templates/facts.md" >> "$TP/planning/facts.md"; ses "$TP" verify-2 verify "" "$H" F-1=verified F-2=verified; assign "$TP" verify-2 F-1 F-2; gate
 opens "nor one written as the template shows it, whatever a verifier says" "1 0 0 0 0" F-1
 fresh; cat "$TP/planning/facts.md" > "$T/f"; sed -n '/^| F-2 /p' "$T/f" >> "$TP/planning/facts.md"; gate
@@ -242,6 +254,7 @@ opens "rows indented or padded with tabs are read like any other" "2 0 0 0 0" F-
 fresh; rm "$TP/planning/facts.md"; gate; opens "no fact table is counted, and a fork resting on one of its facts" "1 1 0 0 0" K-3
 fresh; edit "$TP/topic.kv" 's/^target=main$/target=nosuch/'; gate
 opens "a target branch that cannot be read is counted" "1 0 0 0 0"
+fresh; run env TMPDIR="$T/none" bash "$GATE" "$TP"; expect "a gate that cannot keep what it reads of the facts refuses: it counts none of them verified" 2
 fresh; printf 'x-9\tnopin\tsrc/a.c\t1\t2\tlimit\n' >> "$PLAN/anchors"; gate
 opens "anchors that cannot be checked are counted, and the slices walked stand" "1 0 1 0 0"
 # the target branch changes inside the anchored region, then loses its file
@@ -334,13 +347,21 @@ opens "a re-read's verdict does not outlive the plan it read" "0 0 0 1 0" arch-1
 ses "$TP" reread-arch-2 reread arch "$H2" closed.arch-1=fixed; gate; expect "a re-read of the plan as it is now closes it again" 0
 # closed() <about: of arch-1>: arch-1 raised about those files, and a re-read of this plan that closed it
 closed() { fresh; ses "$TP" review-arch-1 review arch "$H" finding.arch-1=blocking; finding "$TP" review-arch-1 arch-1 "t" "$1"; ses "$TP" reread-arch-1 reread arch "$H" closed.arch-1=fixed; }
-closed slices/s1.md; printf '\nmore\n' >> "$PLAN/slices/s2.md"; replan; ses "$TP" execution-2 execution "" "$H2" gaps=0; gate
-expect "a re-read's verdict holds while the files its finding is about are as it read them" 0
-run bash "$GATE" "$TP" report; lines "and the owner's report says which files those are" "arch-1&fixed&slices/s1.md"
+closed "context.md, slices/s1.md"; printf '\nmore\n' >> "$PLAN/slices/s2.md"; replan; ses "$TP" execution-2 execution "" "$H2" gaps=0; gate
+expect "a re-read's verdict holds while the files its finding is about, listed with commas, are as it read them" 0
+run bash "$GATE" "$TP" report; lines "and the owner's report says which files those are" "arch-1&fixed&(about: context.md slices/s1.md)"
 printf '\nmore\n' >> "$PLAN/slices/s1.md"; replan; ses "$TP" execution-3 execution "" "$H2" gaps=0; gate
 opens "it holds no more once one of them changed" "0 0 0 1 0" arch-1
 closed ../topic.kv; printf '\nmore\n' >> "$PLAN/slices/s2.md"; replan; ses "$TP" execution-2 execution "" "$H2" gaps=0; gate
 opens "a finding about a file outside the plan is about the whole plan" "0 0 0 1 0" arch-1
+closed 'c*.md'; printf '\nmore\n' >> "$PLAN/slices/s2.md"; replan; ses "$TP" execution-2 execution "" "$H2" gaps=0
+run bash -c 'cd "$1" && exec bash "$2" "$3"' _ "$PLAN" "$GATE" "$TP"
+opens "so is one about a pattern, which names no file whatever directory the gate runs in" "0 0 0 1 0" arch-1
+closed slices/s1.md; ses "$TP" review-arch-2 review arch "$H" finding.arch-1=blocking; printf '\nmore\n' >> "$PLAN/slices/s2.md"; replan; ses "$TP" execution-2 execution "" "$H2" gaps=0; gate
+opens "so is one that any session that raised it wrote about no file" "0 0 0 1 0" arch-1
+closed slices/s1.md; printf '\nmore\n' >> "$PLAN/slices/s1.md"; replan; ses "$TP" reread-arch-2 reread arch "$H2" closed.arch-1=fixed
+printf '\nmore\n' >> "$PLAN/slices/s2.md"; replan; ses "$TP" execution-2 execution "" "$H2" gaps=0; gate
+expect "each re-read is held to its own copy: one that read the file as it is now closes what an earlier one read otherwise" 0
 closed slices/s1.md; bash "$ANCHOR" add "$TP" product src/a.c 6 6 other > /dev/null; gate
 expect "registering an anchor, the pins staying where they are, reopens nothing" 0
 closed slices/s1.md; bash "$ANCHOR" repin "$TP" product "$BESIDE" > /dev/null; gate
@@ -349,6 +370,11 @@ git -C "$REVIEW" checkout -q --detach "$FIRST"
 fresh; ses "$TP" review-arch-1 review arch "$H" finding.arch-1=blocking; ses "$TP" review-arch-2 review arch "$H" finding.arch-1=blocking
 printf '| D-2 | brief 2 §1 | "accept it" | — | — | arch-1 | signed |\n' >> "$TP/planning/decisions.md"; gate
 expect "a signed decision that accepts a finding closes it" 0
+edit "$TP/planning/decisions.md" '/^| D-2 /s/| arch-1 |/| arch-1,red-9 |/'; gate
+expect "and so it does when it lists the findings with a comma between them" 0
+fresh; ses "$TP" review-arch-1 review arch "$H" finding.arch-1=blocking
+printf '| D-2 | brief 2 §1 | "accept it" | — | — | arch-10 | signed |\n' >> "$TP/planning/decisions.md"; gate
+opens "one that accepts arch-10 does not accept arch-1" "0 0 0 1 0" arch-1
 fresh; ses "$TP" review-arch-1 review arch "$H" finding.arch-1=blocking
 printf '| D-2 | brief 2 §1 | — | — | — | arch-1 | proposed |\n' >> "$TP/planning/decisions.md"; gate
 opens "one not yet signed does not" "0 1 0 1 0" arch-1 D-2
@@ -365,6 +391,8 @@ written() {
 }
 written 'status=done\nfinding.arch-1=yes\n' file; opens "a finding whose line says neither blocking nor note counts as blocking" "0 0 0 1 0" arch-1
 written 'status=done\n' file; opens "so does a finding file its result does not list" "0 0 0 1 0" arch-1
+fresh; ses "$TP" review-arch-2 review arch "$H" finding.arch-1=note; ses "$TP" review-arch-3 review arch "$H"; printf 'title: t\n\nbody\n' > "$TP/planning/sessions/review-arch-3/findings/arch-1.md"; gate
+opens "though an earlier session's result lists that id" "0 0 0 1 0" arch-1
 written 'status=done\nfinding.arch-1=note\n' ""; opens "and a finding line with no file" "0 0 0 1 0" arch-1
 written 'status=done\r\nfinding.arch-1=blocking\r\n' file; opens "a result written with carriage returns is read: its blocking finding counts" "0 0 0 1 0" arch-1
 written 'status=done\r\nfinding.arch-1=note\r\n' file; expect "and its note is a note" 0
@@ -413,6 +441,11 @@ fresh; printf '\nmore\n' >> "$PLAN/slices/s2.md"; replan; gate
 opens "and still for the ones before it" "0 0 0 0 1" s2; lacks "and still for the others" "slice s1"
 fresh; ses "$TP" execution-2 execution "" "$H" gaps=2; gapfiles "$TP" execution-2 2 s2; gate
 opens "a gap counts for the slice it is filed under" "0 0 0 0 2" s2
+fresh; rm -rf "$TP/planning/sessions/execution-1"; ses "$TP" execution-2 execution "" "$H" gaps=0; printf 's2\n' > "$TP/planning/sessions/execution-2/assigned"; gate
+opens "a read counts for the slices it was given to walk, and for no other" "0 0 0 0 1" s1
+fresh; slice s3 "commit: 10 more"; printf 's1\ns2\ns3\n' > "$PLAN/order"; replan; ses "$TP" execution-2 execution "" "$H2" gaps=0
+printf 's1\ns3\ns2\n' > "$PLAN/order"; replan; gate
+is "a slice moved up in the order is walked again, and so are those after it" "$(reading executable)" 2
 fresh; slice s3 "after: s2" "commit: 10 more"; printf 's1\ns2\ns3\n' > "$PLAN/order"; replan; gate
 opens "a slice added at the end is walked, and the ones before it stand" "0 0 0 1 1" s3
 fresh; slice s3 "after: s2" "commit: 10 more"; printf 's1\ns2\ns3\n' > "$PLAN/order"; replan; ses "$TP" reread-arch-1 reread arch "$H2"
@@ -427,6 +460,8 @@ echo 'one more' >> "$T/t$N/rules.md"; gate
 opens "and so does a change to what a rules file outside the repository says" "0 0 0 0 2" s1 s2
 fresh; echo r > "$T/t$N/rules.md"; printf 'rules=%s\n' "$T/t$N/rules.md" >> "$TP/topic.kv"; chmod a-r "$T/t$N/rules.md"; ses "$TP" execution-2 execution "" "$H" gaps=0; gate; chmod u+r "$T/t$N/rules.md"
 opens "a rules file that cannot be read leaves no execution read current" "0 0 0 0 2" s1 s2
+fresh; ses "$TP" execution-2 execution "" "$H" gaps=0; chmod a-r "$TP/planning/sessions/execution-1/plan.read/context.md"; gate; chmod u+r "$TP/planning/sessions/execution-1/plan.read/context.md"
+expect "a read whose copy of the plan cannot be read is not current, and the sound one after it still is" 0
 fresh; printf '\nOne more sentence.\n' >> "$PLAN/context.md"; replan; gate
 opens "and so does a change to what every slice rests on" "0 0 0 1 2" s1 s2
 fresh; ses "$TP" execution-2 execution "" "$H" gaps=1; gapfiles "$TP" execution-2 1 s1 no; gate
@@ -471,8 +506,10 @@ fi; section_end
 if section amendment; then
 echo "an amendment"
 # the plan converged; delivery completed s1 and handed the plan back; the author added a slice
-fresh; printf 'cause: owner\nbase: %s\ndone: \n\nwhy\n' "$BESIDE" > "$TP/plan.amend"; gate
+fresh; printf 'cause: owner\nbase: %s\ntip: %s\ndone: \n\nwhy\n' "$BESIDE" "$BESIDE" > "$TP/plan.amend"; gate
 expect "plan.amend with no plan.converged is refused" 2
+amended; edit "$TP/plan.amend" '/^tip: /d'; gate
+expect "and so is one that does not say where the topic branch stands" 2
 amended; gate
 opens "an amendment needs its own review, and a read of each slice whose inputs changed" "0 0 0 1 1" diff s3
 CLOCK=1500; ses "$TP" review-diff-0 review diff "$H2"; ses "$TP" execution-0 execution "" "$H2" gaps=0; CLOCK=3000; gate
@@ -489,7 +526,7 @@ opens "an amendment that changes a completed slice is counted" "0 0 1 0 0" s1
 amended; printf 's3\ns1\ns2\n' > "$PLAN/order"; edit "$PLAN/slices/s3.md" '/^after: s2$/d'; replan
 ses "$TP" review-diff-1 review diff "$H2"; ses "$TP" execution-2 execution "" "$H2" gaps=0; gate
 opens "so is one that puts a new slice ahead of a completed one" "0 0 1 0 0" s1
-amended; printf 'cause: implementer\nbase: %s\ndone: s1\nopen: s2\n\nwhy\n' "$BESIDE" > "$TP/plan.amend"; printf 's1\ns3\ns2\n' > "$PLAN/order"; edit "$PLAN/slices/s3.md" '/^after: s2$/d'; replan
+amended; printf 'cause: implementer\nbase: %s\ntip: %s\ndone: s1\nopen: s2\n\nwhy\n' "$BESIDE" "$BESIDE" > "$TP/plan.amend"; printf 's1\ns3\ns2\n' > "$PLAN/order"; edit "$PLAN/slices/s3.md" '/^after: s2$/d'; replan
 ses "$TP" review-diff-1 review diff "$H2"; ses "$TP" execution-2 execution "" "$H2" gaps=0; gate
 opens "and one that puts a new slice ahead of the slice under way" "0 0 1 0 0" s2
 amended; CLOCK=1500; ses "$TP" review-diff-0 review diff "$H" finding.diff-1=note; CLOCK=3000
@@ -497,6 +534,15 @@ ses "$TP" review-diff-1 review diff "$H2" finding.diff-1=blocking; ses "$TP" exe
 opens "a finding number from before the convergence used again is counted" "0 0 0 1 0" diff-1
 amended; ses "$TP" review-diff-1 review diff "$H2"; ses "$TP" execution-2 execution "" "$H2" gaps=0; rm -rf "$TP/planning/converged"; gate
 opens "with no copy of the plan that converged, the completed slices cannot be compared" "0 0 1 0 0"
+# the branch got commits: a pin of its own at its tip, and on it an anchor of the line the branch wrote
+amended; git -C "$REPO" worktree add -q --detach "$T/tip$N" "$TIP1"; bash "$ANCHOR" pin "$TP" tip "$T/tip$N" > /dev/null
+A2=$(bash "$ANCHOR" add "$TP" tip src/a.c 4 4 return > /dev/null && cut -f1 "$TP/plan/anchors" | tail -1)
+printf '| F-3 | on the branch limit() returns 12 | sed -n 4p src/a.c | %s |\n' "$A2" >> "$TP/planning/facts.md"
+edit "$TP/plan.amend" "s/^tip: .*/tip: $TIP1/"; replan
+ses "$TP" review-diff-1 review diff "$H2"; ses "$TP" execution-2 execution "" "$H2" gaps=0; ses "$TP" verify-2 verify "" "$H2" F-3=verified; assign "$TP" verify-2 F-3; gate
+expect "an anchor of the branch's own pin is checked against the branch's tip, the others against where it starts" 0
+edit "$TP/plan.amend" "s/^tip: .*/tip: $TIP2/"; gate
+opens "and is counted once the branch has changed its region" "1 0 0 0 0" "$A2"
 amended; ses "$TP" review-diff-1 review diff "$H2"; ses "$TP" execution-2 execution "" "$H2" gaps=0
 edit "$TP/plan.amend" "s/^base: .*/base: $CHANGED/"; git -C "$REPO" update-ref refs/heads/moved "$CHANGED"; gate
 opens "in an amendment the anchors are checked against the commit the branch now starts from" "1 0 0 0 0" "$A1"
@@ -568,10 +614,11 @@ run bash "$DISPATCH" "$TP" execution; expect "a slice that changed is walked aga
 E="$TP/planning/sessions/execution-2/input.1.md"
 grep -q "^s2$" "$E" && ! grep -q "^s1$" "$E" && [ "$(entry "$E" s2 | grep -c "execution-1/plan.read")" = 1 ] && grep -qF "$PLAN/order" "$E" \
   && ok "alone, against the copy its last walk read, with case names checked across every slice" || no "alone, against the copy its last walk read, with case names checked across every slice"
-fresh; S="$TP/planning/sessions"; for r in 2 3; do ses "$TP" execution-$r execution "" "$H" gaps=1; gapfiles "$TP" execution-$r 1; done
+fresh; S="$TP/planning/sessions"; for r in 2 3; do ses "$TP" execution-$r execution "" "$H" gaps=1; gapfiles "$TP" execution-$r 1; done; printf 's1\n' > "$S/execution-3/assigned"
 printf '\nmore\n' >> "$PLAN/slices/s1.md"; H4=$(hash_of "$TP")
 run bash "$DISPATCH" "$TP" execution; expect "a slice its last walk left gaps on is walked again once it changed" 0 "execution-4 done"
 E="$S/execution-4/input.1.md"; is "against the copy that walk read, with the gaps it filed there" "$(entry "$E" s1 | grep -c "execution-3/plan.read") $(entry "$E" s1 | grep -c execution-3/gaps/1.md) $(entry "$E" s1 | grep -c execution-2/)" "1 1 0"
+is "a slice that walk was not given, against the last one that was, without the gap filed under another slice" "$(entry "$E" s2 | grep -c "execution-2/plan.read") $(entry "$E" s2 | grep -c /gaps/)" "1 0"
 printf '\nmore\n' >> "$PLAN/slices/s1.md"; run bash "$DISPATCH" "$TP" execution; expect "and walked once more" 0 "execution-5 done"
 is "then against the copy the last walk read, with its gaps: none" "$(entry "$S/execution-5/input.1.md" s1 | grep -c /gaps/) $(entry "$S/execution-5/input.1.md" s1 | grep -c "execution-4/plan.read")" "0 1"
 fresh; S="$TP/planning/sessions"; ses "$TP" execution-2 execution "" "$H" gaps=1; gapfiles "$TP" execution-2 1 s1; printf '\nmore\n' >> "$PLAN/slices/s1.md"
@@ -636,10 +683,20 @@ is "its session is kept" "$(tmux -L "$SOCK" has-session -t "=$(sed -n 's/^name=/
 bash "$ROOT/runner/run.sh" stop "$TP/planning/sessions/verify-6" > /dev/null 2>&1
 refuses "an unknown lens is refused" review style
 refuses "a fact that is not in the table is refused" verify F-9
+edit "$TP/planning/facts.md" "/^| F-1 /s/| $A1 |/| nowhere-1 |/"
+refuses "and so is one that lists an anchor nobody registered" verify F-1
 fresh; edit "$TP/topic.kv" '/^red\./d'
 refuses "a role topic.kv does not configure is refused" review red
 fresh; : > "$TP/plan/pins"
 refuses "with no review checkout of the product repository nothing is dispatched" review meta
+fresh; git init -q "$T/other"; git -C "$T/other" commit -q --allow-empty -m first
+git -C "$REPO" worktree add -q --detach "$T/second" "$FIRST"
+{ printf 'other\t%s\t%s\n' "$T/other" "$(git -C "$T/other" rev-parse HEAD)"; cat "$TP/plan/pins"; printf 'second\t%s\t%s\n' "$T/second" "$FIRST"; } > "$T/pins" && mv "$T/pins" "$TP/plan/pins"
+cat > "$T/scenario" <<'EOF'
+turn() { result status=done; end_turn; }
+EOF
+run bash "$DISPATCH" "$TP" review meta
+is "the session works in the first pin of the product repository: not in another repository's listed before it, nor in a later one" "$RC $(sed -n 's/^cwd=//p' "$TP"/planning/sessions/review-meta-2/session.kv)" "0 $REVIEW"
 fresh; printf 'changed\n' >> "$REVIEW/src/a.c"
 refuses "nor while a pin's checkout has a tracked file changed" verify F-1
 git -C "$REVIEW" checkout -q -- src/a.c; git -C "$REVIEW" commit -q --allow-empty -m moved
@@ -668,6 +725,18 @@ E=$(ls -d "$TP"/planning/sessions/reread-diff-* | tail -1)
 ! grep -q "review-diff-0" "$E/input.1.md" && filled "$E/input.1.md" findings-form.md LENS=diff NEXT=4 && ok "with the findings since the convergence to judge, and numbers that go on from every earlier one" || no "with the findings since the convergence to judge, and numbers that go on from every earlier one"
 amended; rm -rf "$TP/planning/converged"
 refuses "a difference review with no copy of the plan that converged is refused" review diff
+amended; edit "$TP/plan.amend" "s/^base: .*/base: $BESIDE/; s/^tip: .*/tip: $BESIDE/"
+refuses "in an amendment nothing is sent while no pin stands where the topic branch does, though the branch has no commit of its own" review diff
+bash "$ANCHOR" repin "$TP" product "$BESIDE" > /dev/null; run bash "$DISPATCH" "$TP" review diff; expect "with the pin moved there, the session is dispatched" 0 "done"
+git -C "$REVIEW" checkout -q --detach "$FIRST"
+amended; edit "$TP/plan.amend" "s/^tip: .*/tip: $TIP1/"
+git -C "$REPO" worktree add -q --detach "$T/tip$N" "$TIP1"; bash "$ANCHOR" pin "$TP" at-tip "$T/tip$N" > /dev/null
+refuses "once the branch has commits nothing is sent until the pin tip stands at its tip, whatever other pin does" review diff
+bash "$ANCHOR" pin "$TP" tip "$T/tip$N" > /dev/null
+run bash "$DISPATCH" "$TP" review diff; expect "with one there, the session is dispatched" 0 "done"
+is "and works in that pin's checkout" "$(sed -n 's/^cwd=//p' "$TP/planning/sessions/review-diff-1/session.kv")" "$T/tip$N"
+edit "$TP/plan.amend" "s/^tip: .*/tip: $TIP2/"
+refuses "and nothing is sent once the branch has gone on from where that pin stands" reread diff
 
 fi; section_end
 if section monitor; then
@@ -690,7 +759,9 @@ is "a topic nothing was written for is not started" "$(state_is)" NOT_STARTED
 TP=$G; frame; is "a plan every reading of which is 0 waits for the owner's signature" "$(state_is) $(reason_is)" "NEEDS_OWNER sign"
 fresh; printf 'hash: %s\ntime: 1\nsigned: planning/decisions.md D-1\n' "$H" > "$TP/plan.converged"; frame
 is "signed, it has converged, and its closing rounds are no longer counted" "$(state_is) $(grep -c 'round 1 of 2' <<< "$OUT")" "CONVERGED 0"
-printf 'cause: implementer\nbase: %s\ndone: s1\n\nwhy\n' "$BESIDE" > "$TP/plan.amend"; frame
+cp "$PLAN/slices/s2.md" "$T/s2"; printf '\nmore\n' >> "$PLAN/slices/s2.md"; frame; cat "$T/s2" > "$PLAN/slices/s2.md"
+is "changed after it was signed, it has not" "$(state_is)" AUTHORS_TURN
+printf 'cause: implementer\nbase: %s\ntip: %s\ndone: s1\n\nwhy\n' "$BESIDE" "$BESIDE" > "$TP/plan.amend"; frame
 is "handed back, it is amended" "$(state_is)" AMENDMENT
 fresh; rm -rf "$TP/planning/sessions/verify-1"; frame
 is "facts nobody verified are the author's turn" "$(state_is)" AUTHORS_TURN
@@ -712,6 +783,12 @@ printf 'step=1\nstatus=failed\nreason=dead\nt=%s\n' "$CLOCK" > "$TP/planning/ses
 is "so does a kind of session that failed its third attempt" "$(state_is) $(reason_is)" "NEEDS_OWNER broken"
 edit "$TP/planning/sessions/verify-2/dispatch.kv" 's/^attempt=3$/attempt=1/'; frame
 is "one that failed an attempt before its third is the author's to send again" "$(state_is)" AUTHORS_TURN
+fresh; for r in 9 10; do ses "$TP" verify-$r verify "" "$H"; printf 'attempt=3\n' >> "$TP/planning/sessions/verify-$r/dispatch.kv"; done
+printf 'step=1\nstatus=failed\nreason=dead\nt=%s\n' "$CLOCK" > "$TP/planning/sessions/verify-9/outcome.kv"; frame
+is "nor is a kind broken whose latest session, its tenth, did its work on a third attempt, whatever its ninth did" "$(state_is) $(reason_is)" "NEEDS_OWNER sign"
+fresh; ses "$TP" review-arch-2 review arch "$H"; printf 'attempt=3\n' >> "$TP/planning/sessions/review-arch-2/dispatch.kv"
+printf 'step=1\nstatus=failed\nreason=dead\nt=%s\n' "$CLOCK" > "$TP/planning/sessions/review-arch-2/outcome.kv"; ses "$TP" review-red-2 review red "$H"; frame
+is "a lens whose latest review failed its third attempt is broken, whatever another lens did since" "$(state_is) $(reason_is)" "NEEDS_OWNER broken"
 fresh; ses "$TP" verify-2 verify "" "$H" F-1=disputed; assign "$TP" verify-2 F-1
 ses "$TP" verify-3 verify "" "$H" F-1=disputed; assign "$TP" verify-3 F-1; frame
 is "a fact two verifiers dispute is the author's to narrow, withdraw or make a fork" "$(state_is) $(reason_is)" "AUTHORS_TURN "

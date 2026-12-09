@@ -53,16 +53,32 @@ code: those go stale as the code moves, and the implementer reads the code
 anyway. Any statement that something is absent or no longer holds states the
 range that was searched.
 
+Every part of the plan is needed: a slice, a guarantee or a commit's
+change when, without it, the code and the other parts would break a
+requirement (what `context.md`, the project's rules or its gates require,
+or what the code does today on the project's supported use that
+`context.md` leaves as it is); a case when it alone is red on some
+nearly-right implementation that breaks one; a commit when the change or a
+case it carries is. What `context.md` requires of the code is needed too:
+without it, someone using the code would get a wrong result or could not
+do what they need, on an input the project's supported use is shown to
+produce. Such a requirement asks only for that outcome: against something
+else that gives it, a where or how its line sets stands only when the line
+names that thing and says the owner kept it knowing that. One with no such
+outcome stands only when its line says he kept it knowing so.
+
 ### `context.md`
 
 The plan's shared statement of need and constraints. A session receives it
 when its prompt names the plan or this file. It has these sections:
 
 - `## Core need` — three to five sentences the owner confirmed: what this
-  change must achieve and what matters most. Every later trade-off is judged
-  against them.
+  change must achieve, as outcomes someone can observe, and what matters
+  most. Every later trade-off is judged against them.
 - `## Scope` — what is in and what is out, each line with where it comes
-  from: a passage of the owner's words ("…"), or "author's inference".
+  from: a passage of the owner's words ("…"), or "author's inference". A
+  line that is in also says what someone using the code would see without
+  it, and on which input.
 - `## Coverage` — a table mapping each in-scope line to the slices that
   realize it, or to the line under `## Before landing` that leaves its
   proof to the owner.
@@ -106,8 +122,15 @@ Header:
 Body: three required sections, each a heading at the start of a line
 followed by at least one non-blank line.
 
-- `## What` — what changes, by symbol.
-- `## Why` — why the change is needed.
+- `## What` — what changes, by symbol. A text in the repository that
+  states as current a rule, a value or a name the slice replaces or removes
+  (a comment, a document, a test's name or message, a value a fixture
+  derives from it) is part of its change: named here where it is known,
+  and its change all the same where it is not.
+- `## Why` — why the change is needed: the requirement it serves, and what
+  breaks it without the change: an input, with what shows that the
+  project's supported use produces it, or, for a rule or a gate on the code
+  itself, the place that would fail it.
 - `## Self-check` — the check that locks it: the case's name, what it
   asserts, and why it is red while the change is missing or nearly right:
   the rule left out, applied in the other order, at the wrong edge, or in
@@ -116,9 +139,12 @@ followed by at least one non-blank line.
   edge of the input (empty, the last one, a value that looks like another),
   where two rules both apply or two events can come in either order, or
   where work is cut off and taken up again. A slice that changes no
-  behaviour, only where code lives, has no case that is red without it: it
-  names the cases that already hold that behaviour, green before it and
-  after. Where the code now lives is read in its diff; no case asserts it.
+  behaviour, because it only moves code or changes only tests, the data they
+  run on, comments or documents, says so here. It has no case that is red
+  without it: it names the cases that already hold that behaviour, green
+  before it and after, and for a case it adds or changes, the nearly-right
+  implementation that case is red on. What it changes is read in its diff;
+  no case asserts it.
 
 Optional sections: `## Reference commits`, `## Invariants` (the ones this
 slice touches), `## Pitfalls`, and `## Known open`: what the plan leaves open
@@ -147,6 +173,15 @@ A pin holds while its checkout's HEAD is that commit and no tracked file is
 modified. Untracked files left by running evidence do not count. A review
 checkout is its topic's own, a worktree detached at the pin: delivery
 removes it when the topic lands, unless it no longer stands so.
+
+The pin named `tip` is the topic branch's, and no other pin may take the
+name. A plan handed back after delivery made commits gets it, at
+`plan.amend`'s `tip`: what is not yet built starts from the code as it
+stands, and is planned on it. Every other pin is on the target's side.
+An anchor on `tip` holds only lines the topic branch wrote, every line of
+its region. Lines the branch left as they were go on a pin on the target's
+side, where a change the target makes to them is still seen; a region the
+branch changed in part takes both.
 
 ### `anchors`
 
@@ -178,6 +213,14 @@ or without a final newline.
 nearest the old position counts. Only registered regions are checked: a
 commit that touches nothing registered changes no result.
 
+Which commit an anchor is checked against follows its pin. On the target's
+side it is where the topic branch starts: the target branch, until there is
+a topic branch. For the pin `tip` it is the topic branch's tip, and never
+the target: the target cannot change what only the topic branch has, so a
+check that asks what the target changed leaves those anchors out. They
+follow the branch alone, also once the target has come to hold the same
+lines: a change the target then makes to them is not seen through them.
+
 ## The tools
 
 All take the topic directory and need bash 4.4 or later and git; `anchor.sh`
@@ -192,10 +235,10 @@ a request, on a usage error, or on something unreadable. `workflow.sh` exits
 | `plan_check.sh hash <topic>` | prints the plan hash |
 | `plan_check.sh converged <topic>` | whether the plan hash equals `plan.converged`'s |
 | `plan_check.sh topic <topic> planning\|delivery` | whether `topic.kv` is valid for that stage |
-| `anchor.sh pin <topic> <name> <checkout>` | records a review checkout, at the commit it stands on, as a pin |
-| `anchor.sh add <topic> <pin> <path> <start> <end> <name>` | registers an anchor after checking that the pin is a worktree of the product repository, that the region exists there and that the name occurs in it; prints the new id with the region's first and last line, to be confirmed by eye |
+| `anchor.sh pin <topic> <name> <checkout>` | records a review checkout, at the commit it stands on, as a pin; the name `tip` only while `plan.amend` is there |
+| `anchor.sh add <topic> <pin> <path> <start> <end> <name>` | registers an anchor after checking that the pin is a worktree of the product repository, that the region exists there, that the name occurs in it and, on the pin `tip`, that the topic branch wrote every line of it since `plan.amend`'s `base`; prints the new id with the region's first and last line, to be confirmed by eye |
 | `anchor.sh rm <topic> <id>` | removes an anchor |
-| `anchor.sh check <topic> <commit>` | every anchor against that commit, one line each beginning `anchor: <id> <result>`; a `changed` anchor comes with the file's diff |
+| `anchor.sh check <topic> <commit> [<tip>]` | every anchor against that commit, one line each beginning `anchor: <id> <result>`; a `changed` anchor comes with the file's diff. With `<tip>`, the anchors of the pin `tip` are checked against `<tip>` instead, or left out when `<tip>` is `-` |
 | `anchor.sh repin <topic> <pin> <commit>` | moves the pin and its checkout to that commit and rewrites its anchors' line numbers; refused while one of them is `changed` or `missing` |
 | `workflow.sh <topic> [--adopt] [--check]` | prints the topic's own checkout of the workflow, making it the first time; `--adopt` moves it to the version of the checkout the command runs from; `--check` refuses what the same request would refuse, and changes nothing |
 
@@ -226,7 +269,7 @@ error.
 | `gate.slice.<name>` | no | a slice gate: a command that verifies one commit |
 | `gate.final.<name>` | no | a final gate: a command that verifies the topic's last commit |
 | `cap.commit_lines` | no | the project's own limit on one commit's diff lines |
-| `cap.file_lines` | no | the project's own limit on one file's lines |
+| `cap.file_lines` | no | the project's own limit on one file's lines: a number, then, where one number does not say it, the project's words for the rest (`600, test files 900`) |
 | `commit.subject_regex` | no | an extended regular expression every commit subject matches |
 | `commit.trailers` | no | trailers every commit carries, comma-separated |
 | `commit.forbid_trailers` | no | trailers no commit carries, comma-separated, matched without regard to case |
@@ -278,6 +321,7 @@ removes this file. A document.
 |---|---|
 | `cause` | `implementer`, `reviewer`, `anchor`, `final_gate` or `owner` |
 | `base` | the commit the topic branch now starts from |
+| `tip` | the commit the topic branch now stands at: `base` when delivery has made no commit |
 | `done` | the completed slices, in order; they may not change |
 | `open` | the slice under way, whose commits are on the branch; empty when none. It stays next after the completed slices, or is dropped |
 

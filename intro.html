@@ -129,8 +129,8 @@ fast-forwarded only after you approve the landing report. Pushing stays with you
 </div>
 
 <h2>What a run looks like</h2>
-<p>Each stage has a live panel, opened with one command the pilot gives you. Here is delivery's, waiting for your
-ruling on slice 04, the fourth part of the plan:</p>
+<p>One live panel follows the topic from the plan to the landing, opened with one command the pilot gives you. Here
+it is during the build, waiting for your ruling on slice 04, the fourth part of the plan:</p>
 <pre>⏸ PARKED — needs you                                               12m ago
   next      launch.sh rule ~/topics/topic-a --text '…'
   slices    01✓ 02✓ 03✓ 04▶ 05○ 06○ 07○ (3 done · 1 under way · 3 to do)
@@ -160,11 +160,12 @@ review, and a ledger of every step.</p>
 <ol class="start">
   <li>Make a directory for the change, named with letters, digits, <code>-</code> and <code>_</code>.</li>
   <li>Open your agent CLI in it and send one line, where <code>&lt;path&gt;</code> is your clone of this repository:
-<pre>read &lt;path&gt;/PILOT.md — pilot topic &lt;topic directory&gt;: &lt;the idea in a paragraph, or a document's path&gt;</pre></li>
-  <li>Set up <code>topic.kv</code> with the pilot: the repository, branches, checks, and a CLI, model and reasoning effort for each role.
-  It then gives you the command that opens the planning panel.</li>
-  <li>Answer its briefs and sign the plan. The pilot launches the build, gives you the delivery panel's command and
-  offers a fresh start. Send the same line without the idea, and leave that session open while the build runs.</li>
+<pre>read &lt;path&gt;/PILOT.md — pilot topic &lt;topic directory&gt;: &lt;the idea in a paragraph, or a document's path&gt;</pre>
+  A rough idea is enough. Discussed it elsewhere? It is ready once you can say what must hold when done, what must not
+  change, and what is out. Send the line in that session, or bring its document and the options you rejected, and why.</li>
+  <li>Run the panel command its first reply gives you, in a terminal of your own. Set up <code>topic.kv</code> with the
+  pilot: the repository, branches, checks, and a CLI, model and reasoning effort for each role.</li>
+  <li>Answer its briefs and sign the plan. The pilot launches the build and offers a fresh start. Send the same line without the idea, and leave that session open while the build runs.</li>
   <li>Read the landing report, approve, and push.</li>
 </ol>
 <p class="muted">To drive delivery yourself, <a href="delivery-workflow/protocol.md"><code>delivery-workflow/protocol.md</code></a>

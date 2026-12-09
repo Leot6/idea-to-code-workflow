@@ -43,8 +43,13 @@ read <path>/PILOT.md — pilot topic <topic directory>: <your idea in a paragrap
 
 `<path>` is your clone of this repository. The agent that answers is the
 pilot; it walks you through the rest and gives you the command that opens
-each stage's live panel. Without a pilot, `bash <path>/report.sh <topic>` writes
-a landed topic's completion report.
+the topic's live panel, which follows it to the landing. A rough idea is
+enough: the pilot settles the rest with you. An idea discussed elsewhere is
+ready once you can say what must be true when it is done, what must not
+change and what is out of scope. Send the line in that session, or in a new
+one with its document, naming the options you rejected and why.
+Without a pilot, `bash <path>/report.sh <topic>` writes a landed topic's
+completion report.
 
 ## For coding agents
 

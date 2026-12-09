@@ -37,8 +37,9 @@ Templates for the files you write are in `templates/`.
   without a range is not a finding and not a fact.
 - **Every trade-off is judged against the core need.** A fork's
   recommendation, a brief's Why, the benefit of an alternative a reviewer
-  proposes: one that cannot say which sentence of the core need it serves is
-  not discussed further.
+  proposes: one that cannot say which sentence of the core need it serves,
+  or which requirement it shows the plan does not need, is not discussed
+  further.
 - **Read whole, reason from the need.** Read a document, a function or a
   table to its end before relying on it. Reason from the core need and from
   the code as it is: the existing implementation is evidence, not a shape the
@@ -48,13 +49,22 @@ Templates for the files you write are in `templates/`.
   projects) and say what you took from where.
 - **Necessary and sufficient.** Propose what the core need requires for the
   project's supported use: its documented inputs, its interface, its real
-  data. No guard, flag, compatibility layer or check for a case that use
-  cannot reach; a rare case it does produce is in scope.
+  data. No guard, flag, compatibility layer or check for a case nothing
+  shows that use to reach; a rare case it does produce is in scope. Every
+  requirement, the owner's own included, and every part of the plan answers
+  one question: what goes wrong without it (`contract/PLAN.md`, "The plan")?
 - **What blocks.** A review finding blocks only when it can state: "if left
   as is: <a concrete input or step> → <the wrong result, or the step that
-  cannot be taken>". One that cannot is a note: it is listed by title and
-  starts no round. Wording, style and comments never block. Finding nothing
-  is an acceptable result.
+  cannot be taken>", or, of a part the plan does not need
+  (`contract/PLAN.md`): "without it: <an input> → <what the plan requires
+  still holds, or nothing shows the input, because …>". One that cannot is
+  a note: it is listed by title and starts no round. Wording, style and
+  comments never block. Finding nothing is an acceptable result.
+- **Point at the source.** A file outside the plan that tells a later
+  session what to do names the forks, the decisions, the fact rows and the
+  rules it is to read then, with `decisions.md` read to its end: a later
+  row may strike a default or overturn a decision. It does not restate what
+  they say.
 - **You do not judge your own work.** A fact is verified by a verifier; a
   blocking finding is closed by a re-read or by the owner. The programs count
   only what those sessions wrote.
@@ -99,8 +109,8 @@ Four parts.
      becomes a fork the owner decides (Decide, below).
 3. **Not building twice.** When the design adds a function, a type or a
    module, a row says how the repository does that job today: no equivalent
-   (with the range searched), or one that falls short (and where). It is
-   verified like any other row.
+   (with the range searched), or one that falls short (where, and an input
+   with the result it gives). It is verified like any other row.
 4. **Where documents and code disagree.** The passage, what the code shows,
    and what you propose. One the plan would bear weight on goes to the owner
    as a brief item; the rest are recorded.
@@ -123,8 +133,10 @@ no drafting starts on it.
   replaces something, the traced path that shows why today's code falls short.
 - **Forks.** Every place where the design could go one way or another and the
   commit table would differ is a fork: a row with the question, the options,
-  your recommendation and one sentence of reason. Each goes to one of three
-  places, and its last cell records where it ended:
+  your recommendation and one sentence of reason. When today's code may
+  already give the result, relying on it, mended where it falls short, is
+  one of the options. Each goes to one of three places, and its last cell
+  records where it ended:
   - evidence can settle it (which is faster, which the code supports): write
     the comparison as a fact row, run both if need be, and let the verifier
     confirm the numbers. Try things in a throwaway checkout beside the review
@@ -140,15 +152,18 @@ no drafting starts on it.
 ## 4. Decide — briefs and `planning/decisions.md`
 
 A **brief** is one sitting's questions, at most 7, in the owner's language,
-each item a Why, a How, a What and one example, as `templates/brief.md` lays
+each item an example, a Why, a How and a What, as `templates/brief.md` lays
 them out. Explain a term the first time it appears. Anything put to the owner
-for a ruling takes this shape.
+for a ruling takes this shape. Telling him a brief is ready, give him in the
+conversation its defaults digest and each item's question and example as the
+file has them, in order, and the file's path: he may rule from those alone.
 
 **One-way doors**, the only things asked: it changes an external contract; it
 reaches beyond the approved scope; it overturns a signed decision; it departs
 from an authority; it puts on production behaviour a constraint or limit no
 signed decision mentions. If the options all end in the same place, there is
-nothing to ask.
+nothing to ask, but for a requirement, a where or a how he set that the plan
+does not need.
 
 `decisions.md` is kept as `templates/decisions.md` says. A principle he
 states is signed as a standing ruling of its own row, and later items of its
@@ -157,7 +172,12 @@ ruling he gives unasked, in conversation, is recorded the same way.
 
 When his answer asserts something about the code, verify it before it binds.
 When a code fact contradicts a signed row, a brief item is mandatory, and its
-only outcomes are overturn or reaffirm.
+only outcomes are overturn or reaffirm. So it is when evidence he did not
+have shows that the plan does not need a requirement he set, or that
+something else already gives what a where or how he set was for; a line he
+keeps says what he kept it knowing. A decision of his that adds to or
+changes what is required of the code is a line of `context.md` too,
+quoting him.
 
 Send a "person needed" notice when a brief is ready, when the plan can be
 signed, and when something must be escalated: `runner/run.sh notify page
@@ -171,7 +191,10 @@ do not copy that table into `design.md`. Check their order and interfaces
 before drafting the rest: order; defined before used; interfaces across
 commits; file sizes. When the project caps a commit's lines
 (`cap.commit_lines`), learn how it counts and plan each commit at seven
-tenths of the cap; one that is over on the estimate is split here.
+tenths of the cap; one that is over on the estimate is split here. Before
+you estimate a slice that replaces or removes a rule, a value or a name,
+search the tracked tree for the texts that state the old one as current and
+name them in its `## What` (`contract/PLAN.md`).
 
 Group commits so a slice is one thing a reviewer can read in one pass, its text
 and its diff together.
@@ -232,7 +255,9 @@ and none of your conclusions.
 Each lens hands back its tables (they are for you and the owner) and one
 file per finding, blocking or note. Answer every blocking finding in
 `planning/responses/<finding id>.md`: change the plan, or give the evidence
-that refutes it. You cannot close a finding yourself.
+that refutes it. An answer that changes the commit table is a fork (§3).
+Answer findings that name the same parts together, so that one answer does
+not remove what another relies on. You cannot close a finding yourself.
 
 ## 8. The closing round
 
@@ -313,17 +338,22 @@ signed decisions, each lens and whether it read to the end, each slice's
 execution read, every blocking finding with how it was closed, the files it
 is about and the title each session that raised it gave it, the notes, and
 every `## Known open` entry with its default; add the items you settled by
-default and say which findings were answered by changing scope, a premise or
-an authority. He reads and signs. Record his words in a new row of
+default, say which findings were answered by changing scope, a premise or
+an authority, and list each in-scope line with what someone would see
+without it, its slices and their estimated lines. Lead what you give him
+with one line: what the plan changes in what the product does, slice by
+slice, or that it changes nothing there, each slice saying so
+(`contract/PLAN.md`). He reads and signs.
+Record his words in a new row of
 `decisions.md`, with the plan hash in the same row, then run
 `converge.sh <topic> <decision id>`: it checks the gate once more and writes
 `plan.converged`. Without his signature there is no `plan.converged`, and
 delivery does not start.
 
 If he objects instead, answer each objection without narrowing it, change the
-plan, and run a closing round again. The next report opens with his
-objections and what was changed for each; whether they are met is his call
-when he signs.
+plan, and run a closing round again. The next report follows its lead line
+with his objections and what was changed for each; whether they are met is
+his call when he signs.
 
 ## 10. Amendment
 
@@ -332,21 +362,40 @@ Delivery hands the plan back by writing `plan.amend` (`contract/PLAN.md`).
 - Completed slices do not change and stay first in `order`. To change what
   they do, add a slice. The slice that was under way (`open`) has commits
   on the branch: it comes next, changed or not, or is dropped.
-- When anchors are `changed` or `missing` at that commit, remove them
-  (`contract/anchor.sh rm`), move the pin there (`anchor.sh repin`) and
-  register the regions anew (`anchor.sh add`); the facts on those anchors are
-  unverified again and go to a fresh verifier.
+- What is not yet built starts from the topic branch as it stands, `tip` in
+  `plan.amend`, and is planned on that code: every session of the amendment
+  works in a review checkout there. While the branch has no commit of its
+  own (`tip` is `base`), that is the pin on the target's side: move it there
+  when it stands elsewhere (`contract/anchor.sh repin`). Once the branch has
+  commits, make a review checkout at `tip` and record it as the pin `tip`
+  (§1), or move that pin there when an earlier amendment recorded it. It
+  takes only lines the branch wrote: `anchor.sh add` names any other line
+  of a region and refuses it. Lines the branch left as they were are
+  anchored on the pin on the target's side, moved to `base` first when
+  they read otherwise there; a fact about a region the branch changed in
+  part lists both anchors. The other pins stay,
+  with their anchors and the verdicts read on them. `anchor.sh check <topic>
+  <tip>` lists as `changed` their regions that read otherwise where the
+  branch stands: a fact on one of them that an added or changed slice rests
+  on is restated for the code at `tip`, anchored there and verified again.
+- When anchors are `changed` or `missing` where their pin is checked
+  (`base`; for the pin `tip`, `tip`), remove them (`anchor.sh rm`), move the
+  pin there (`anchor.sh repin`) and register the regions anew (`anchor.sh
+  add`); the facts on those anchors are unverified again and go to a fresh
+  verifier.
 - One fresh session reads the difference between the converged plan and the
   amended one: `dispatch.sh <topic> review diff`. It asks whether the change
-  touches what the owner decided or collides with the other slices. Its
-  blocking findings are closed like any lens's, by `… reread diff`.
+  touches what the owner decided or collides with the other slices, and
+  traces the `## Why` of each added or changed slice. Its blocking findings
+  are closed like any lens's, by `… reread diff`.
 - The execution read walks the slices not yet completed whose inputs
   changed, as in "Converge".
 - The same gate applies, with three differences: the one lens is `diff`;
-  anchors are checked against the commit `plan.amend` names, not the target
-  branch; and a completed slice that changed or moved counts under
+  anchors are checked against the commits `plan.amend` names, not the
+  target branch; and a completed slice that changed or moved counts under
   `structure`.
-- The owner reads the difference and signs; `converge.sh` writes the new
+- The owner reads the difference, led by the same line for what the
+  amendment changes, and signs; `converge.sh` writes the new
   `plan.converged` and removes `plan.amend`. He starts delivery again.
 - A converged plan changes in no other way: the gate counts a plan that
   differs from `plan.converged` while there is no `plan.amend`. When the
@@ -362,10 +411,11 @@ Delivery hands the plan back by writing `plan.amend` (`contract/PLAN.md`).
 `dispatch.sh` starts each independent session through the runner, on the
 backend `topic.kv` gives its role, waits for it, and prints how it ended. It
 sends nothing while a pin's checkout is off its commit or has tracked files
-changed: every session reads code there. A step that failed is run again in
-a fresh session, three times at most; after the third, tell the owner. When
-a session is handed back instead (an overloaded backend, a person typing in
-it, a quota limit), tell the owner; `runner/run.sh wait
+changed, nor, in an amendment, until a pin stands where the topic branch
+does: every session reads code there. A step that failed is run
+again in a fresh session, three times at most; after the third, tell the
+owner. When a session is handed back instead (an overloaded backend, a
+person typing in it, a quota limit), tell the owner; `runner/run.sh wait
 <session>` takes it up again. A session that answers `status=blocked` could
 not do its work and wrote why: fix that and dispatch again. `runner/run.sh
 status` shows every live session and how to look at one.
@@ -406,9 +456,9 @@ Only these; everything else in your files is for people and agents.
 
 | where | what |
 |---|---|
-| `facts.md` | lines starting `\| F-<n> \|`: the id, and the anchors cell, the last (anchor ids, or `—`) |
+| `facts.md` | lines starting `\| F-<n> \|`: the id, and the anchors cell, the last (anchor ids, apart by spaces or commas, or `—`) |
 | `design.md` | lines starting `\| K-<n> \|`: the last cell, a fork's conclusion (`F-<n>`, `D-<n>`, `default`; `—` while open) |
-| `decisions.md` | lines starting `\| D-<n> \|`: the last cell, `proposed` or `signed`; the cell before it, the blocking findings the decision accepts (or `—`) |
+| `decisions.md` | lines starting `\| D-<n> \|`: the last cell, `proposed` or `signed`; the cell before it, the blocking findings the decision accepts, apart by spaces or commas (or `—`) |
 | a slice's `## Known open`, in `plan/` | the gap ids its entries name (`execution-<n>.<m>`): those gaps are answered |
 | a session's `result.kv` | `status=done`, or the session does not count · verifier: `F-<n>=verified` or `disputed` per assigned row · review: `finding.<id>=blocking` or `note` per finding · re-read: `closed.<id>=fixed`, `refuted` or `no` per finding judged, and its own new `finding.<id>` lines · execution read: `gaps=<n>`, the number of files it wrote under `gaps/`, each headed `slice:` with the one slice it is filed under and `blocking: yes` or `no` |
 | a finding, `<session>/findings/<id>.md` | header `title`, and `about:` when it rests on some files of the plan only; its class is the result's line for it, and a line with no file, or a file with no line, counts as blocking |

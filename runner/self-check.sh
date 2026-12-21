@@ -327,6 +327,11 @@ fi
 ( locked sh -c ': > "$1/held"; sleep 1' _ "$U" & ); until_true 5 test -e "$U/held"; sleep 0.4      # the machine lock, held for 1 s
 s=$(perl -MTime::HiRes=time -e 'print int(time * 1000)'); locked true; w=$(( $(perl -MTime::HiRes=time -e 'print int(time * 1000)') - s ))
 is "a second holder of the machine lock waits until the first lets go" "$([ "$w" -ge 200 ] && [ "$w" -le 900 ] && echo waited || echo "$w ms")" waited
+v=$(for m in '' CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=s1 CLAUDE_CODE_ENTRYPOINT=cli; do
+  env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR=/cfg ${m:+"$m"} \
+    bash -c '. "$1/lib/platform.sh"; plat_clean_host_env; printf "%s;" "${CLAUDE_CONFIG_DIR-unset}"' _ "$HERE"
+done)
+is "plat_clean_host_env clears CLAUDE_CONFIG_DIR only when a Claude parent session marker is present" "$v" "/cfg;unset;unset;unset;"
 
 fi; section_end
 if section wake; then
@@ -370,6 +375,66 @@ run "$R" peek "$D"; expect "peek shows the screen of a session left alive" 0 "> 
 run "$R" peek "$D" --attach; expect "peek --attach prints a read-only attach command" 0 "attach -r"
 run "$R" start "$D" --topic "$TOPIC" --role tester --backend fake --model "$SC" --effort low --cwd "$T/cwd" --input "$T/input"
 expect "a directory that holds a session is not started twice" 2 "already holds a session"
+# host agent environment isolation and Linux user-systemd cgroup scope detachment
+# each case starts a fresh tmux server so the server's own environment and cgroup are exercised
+cgroup_of() { awk -F: '$1 == "0" || $2 == "name=systemd" { print $3; exit }' "/proc/$1/cgroup" 2>/dev/null; }
+kill_sock() { local p; p=$(kv "$D/session.kv" socket); tmux -L "$1" kill-server 2>/dev/null; [ -z "$p" ] || rm -f "$p"; }
+start_env() { run env "$@" "$R" start "$D" --topic "$TOPIC" --role tester --backend fake --model "$SC" --effort low --cwd "$T/cwd" --input "$T/input"; }
+conf tmux_socket="${SOCK}a"
+scenario <<'EOF'
+turn() {
+  local v stripped=""
+  for v in CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_AGENT_SDK_VERSION CLAUDE_CODE_SESSION_ID \
+           CLAUDE_CODE_HOST_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ATTENDED \
+           CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_EXECPATH \
+           CLAUDE_CODE_DESKTOP_APP_VERSION CLAUDE_EFFORT CLAUDE_PID CODEX_INTERNAL_ORIGINATOR_OVERRIDE \
+           CLAUDE_CONFIG_DIR; do
+    [ -z "${!v:-}" ] || stripped+="$v=${!v};"
+  done
+  printf 'stripped=%s|proxy=%s,%s,%s,%s|codex=%s|xdg=%s,%s|hp=%s,%s' \
+    "$stripped" "${HTTP_PROXY:-}" "${HTTPS_PROXY:-}" "${ALL_PROXY:-}" "${NODE_USE_ENV_PROXY:-}" \
+    "${CODEX_HOME:-}" "${XDG_CONFIG_HOME:-}" "${XDG_STATE_HOME:-}" "${HOME:+set}" "${PATH:+set}" > "$DIR/env"
+  result status=done; end_turn
+}
+EOF
+start_env CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=host-ade CLAUDE_AGENT_SDK_VERSION=0.1 \
+  CLAUDE_CODE_SESSION_ID=s1 CLAUDE_CODE_HOST_SESSION_ID=h1 CLAUDE_CODE_CHILD_SESSION=1 \
+  CLAUDE_CODE_SESSION_ATTENDED=1 CLAUDE_CODE_MESSAGING_SOCKET=/tmp/m CLAUDE_CODE_MESSAGING_TOKEN=t \
+  CLAUDE_CODE_EXECPATH=/bin/cli CLAUDE_CODE_DESKTOP_APP_VERSION=1.0 CLAUDE_EFFORT=high CLAUDE_PID=99 \
+  CODEX_INTERNAL_ORIGINATOR_OVERRIDE="host-ade" CLAUDE_CONFIG_DIR="$T/parent-claude" \
+  HTTP_PROXY=http://127.0.0.1:8080 HTTPS_PROXY=http://127.0.0.1:8080 ALL_PROXY=socks5://127.0.0.1:1080 \
+  NODE_USE_ENV_PROXY=1 CODEX_HOME="$T/user-codex"
+is "a nested host session strips parent agent variables and keeps proxy, CODEX_HOME, XDG, HOME and PATH" \
+  "$RC $(tail -1 <<< "$OUT") $(cat "$D/env")" \
+  "0 done stripped=|proxy=http://127.0.0.1:8080,http://127.0.0.1:8080,socks5://127.0.0.1:1080,1|codex=$T/user-codex|xdg=$XDG_CONFIG_HOME,$XDG_STATE_HOME|hp=set,set"
+kill_sock "${SOCK}a"
+conf tmux_socket="${SOCK}b"
+scenario 'turn() { printf "%s|%s" "${CLAUDE_CONFIG_DIR-unset}" "${CLAUDE_EFFORT-unset}" > "$DIR/env"; result status=done; end_turn; }'
+start_env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR="$T/user-claude" CLAUDE_EFFORT=high
+is "in a plain shell without Claude session markers, CLAUDE_CONFIG_DIR stays while runtime vars are still cleared" \
+  "$RC $(tail -1 <<< "$OUT") $(cat "$D/env")" "0 done $T/user-claude|unset"
+kill_sock "${SOCK}b"
+if plat_user_systemd; then
+  conf tmux_socket="${SOCK}c"; scenario 'turn() { result status=done; end_turn; }'
+  start; spid=$(kv "$D/session.kv" server_pid); cg=$(cgroup_of "$spid"); mine=$(cgroup_of $$)
+  is "with Linux user systemd, a new tmux server starts in its own transient .scope" \
+    "$RC $([[ $cg == *.scope ]] && echo scope) $([ "$cg" != "$mine" ] && echo detached)" "0 scope detached"
+  kill_sock "${SOCK}c"
+  conf tmux_socket="${SOCK}d"; scenario 'turn() { result status=done; end_turn; }'
+  start_env -u XDG_RUNTIME_DIR; spid=$(kv "$D/session.kv" server_pid)
+  is "without XDG_RUNTIME_DIR, starting a tmux server falls back to the caller's cgroup cleanly" \
+    "$RC $(tail -1 <<< "$OUT") $([ "$(cgroup_of "$spid")" = "$mine" ] && echo same)" "0 done same"
+  kill_sock "${SOCK}d"
+  mkdir -p "$T/bad-sd"; printf '#!/bin/sh\nexit 1\n' > "$T/bad-sd/systemd-run"; chmod +x "$T/bad-sd/systemd-run"
+  conf tmux_socket="${SOCK}e"; scenario 'turn() { result status=done; end_turn; }'
+  start_env PATH="$T/bad-sd:$PATH"; spid=$(kv "$D/session.kv" server_pid)
+  is "when systemd-run is refused, starting a tmux server falls back cleanly" \
+    "$RC $(tail -1 <<< "$OUT") $([ "$(cgroup_of "$spid")" = "$mine" ] && echo same)" "0 done same"
+  kill_sock "${SOCK}e"
+else
+  ok "(SKIP: user systemd is not available on this host; tmux server scope detachment not asserted)"
+fi
+conf
 
 fi; section_end
 if section process; then
@@ -387,7 +452,14 @@ start; expect "a CLI that is not installed is refused before any session starts,
 is "and leaves no session behind" "$([ -e "$D/session.kv" ] && echo record)$([ -e "$D/pane.log" ] && echo pane)" ""
 BACKEND=holey; sed 's|{prompt}|{prompt} {nosuch}|' "$C/backends/fake.kv" > "$C/backends/holey.kv"; scenario < /dev/null
 start; expect "so is a launch line with a placeholder the runner does not fill" 2 "placeholder the runner does not fill"
+BACKEND=noisy; sed 's|^cmd.version=.*|cmd.version=echo "(node:1) Warning: experimental proxy" >\&2; echo "noisy-cli 2.3.4"|' "$C/backends/fake.kv" > "$C/backends/noisy.kv"
+scenario 'turn() { result status=done; quit; }'
+start; is "a version command's stderr warning does not pollute session.kv's cli field" "$RC $(tail -1 <<< "$OUT") $(kv "$D/session.kv" cli)" "0 done noisy-cli 2.3.4"
+BACKEND=errver; sed 's|^cmd.version=.*|cmd.version=echo "stderr-cli 1.2" >\&2|' "$C/backends/fake.kv" > "$C/backends/errver.kv"
+scenario 'turn() { result status=done; quit; }'
+start; is "when stdout is empty, cli falls back to stderr's first line" "$RC $(tail -1 <<< "$OUT") $(kv "$D/session.kv" cli)" "0 done stderr-cli 1.2"
 unset BACKEND
+run env TMPDIR=/nonexistent-dir "$R" ready fake; expect "an unusable TMPDIR refuses readiness rather than merging stderr" 1 "temporary file"
 run "$R" ready fake absent nosuch; expect "ready names each backend a session cannot start on, and why" 1 "absent CLI is not installed" "no declaration for backend nosuch"
 is "and not one it can" "$(grep -c fake <<< "$OUT")" 0
 run "$R" ready fake; is "and says nothing, exit 0, when every one can" "$RC:$OUT" "0:"

@@ -127,7 +127,7 @@ cmd_launch() {
   checkout
   if [ -n "$inplace" ]; then root=$WF_ROOT; printf 'path=%s\ncommit=in-place\n' "$root" > "$D/workflow"; else root=$(workflow "$adopt") || exit 1; fi
   rm -f "$D/stop"
-  nohup bash "$root/delivery-workflow/supervise.sh" "$TOPIC" >> "$D/supervisor.log" 2>&1 < /dev/null &
+  supervise "$root"
   echo "$PROG: started; watch it live in a terminal of your own: bash $root/delivery-workflow/monitor.sh $TOPIC"
 }
 
@@ -204,7 +204,18 @@ cmd_redo() {
   rm -f "$D/approved" || refuse "cannot withdraw the earlier approval"
   echo "$PROG: recorded; the next launch sets the slices from $from aside and does them again: launch.sh launch $TOPIC"
 }
-supervise() { nohup bash "$(kvf "$D/workflow" path)/delivery-workflow/supervise.sh" "$TOPIC" >> "$D/supervisor.log" 2>&1 < /dev/null & }   # the conductor runs again
+# supervise [<workflow root>]: start the supervisor detached from host agent
+# env vars and, when Linux user systemd is available, in its own transient scope
+supervise() {
+  local root=${1:-$(kvf "$D/workflow" path)}
+  (
+    plat_clean_host_env
+    if ! plat_user_systemd \
+       || ! systemd-run --user --quiet --scope -- bash -c 'nohup bash "$1" "$2" >> "$3" 2>&1 < /dev/null &' _ "$root/delivery-workflow/supervise.sh" "$TOPIC" "$D/supervisor.log" > /dev/null 2>&1 < /dev/null; then
+      nohup bash "$root/delivery-workflow/supervise.sh" "$TOPIC" >> "$D/supervisor.log" 2>&1 < /dev/null &
+    fi
+  )
+}
 
 cmd_ack() {
   parked || refuse "the topic is not parked: there is nothing to acknowledge"

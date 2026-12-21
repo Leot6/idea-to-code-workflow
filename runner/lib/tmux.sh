@@ -42,11 +42,17 @@ ses_spawn() {
   t=(tmux -L "$sock")
   # the first session starts the server, and every pane inherits the server's
   # environment: it is the caller's, not the one this script runs its own
-  # text handling in
+  # text handling in, with parent agent runtime variables stripped. On Linux
+  # with user systemd, a new server starts in its own transient scope so
+  # stopping the caller's scope does not kill it.
   (
     if [ -n "${CALLER_LC_ALL_SET:-}" ]; then export LC_ALL=$CALLER_LC_ALL; else unset LC_ALL; fi
     [ -z "${CALLER_PATH:-}" ] || PATH=$CALLER_PATH
-    exec tmux -L "$sock" new-session -d -s "$name" -x 220 -y 50 "$cmd" \; set-option -t "=$name:" @wf_dir "$dir"
+    plat_clean_host_env
+    if ! "${t[@]}" list-sessions > /dev/null 2>&1 && plat_user_systemd; then
+      exec systemd-run --user --quiet --scope -- "${t[@]}" new-session -d -s "$name" -x 220 -y 50 "$cmd" \; set-option -t "=$name:" @wf_dir "$dir" > /dev/null
+    fi
+    exec "${t[@]}" new-session -d -s "$name" -x 220 -y 50 "$cmd" \; set-option -t "=$name:" @wf_dir "$dir"
   ) || { echo "tmux could not start session $name" >&2; return 1; }
   if ! "${t[@]}" set-option -w -t "=$name:" window-size manual 2>/dev/null; then
     if ! "${t[@]}" has-session -t "=$name" 2>/dev/null; then

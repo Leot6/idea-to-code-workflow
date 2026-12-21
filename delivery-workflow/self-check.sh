@@ -899,6 +899,49 @@ NO_CHECKOUT=1 topic l18; signed; printf 'reason=gates_red_at_start\nslice=-\nste
 run bash "$LAUNCH" launch "$TP" --in-place; expect "a start check put right outside launches again with no ruling" 0; until_status AWAITING_APPROVAL 60
 NO_CHECKOUT=1 topic l6; signed; printf '%s\tawait_approval\t-\tx\th' "$(date +%s)" > "$TP/delivery/ledger.tsv"
 run bash "$LAUNCH" land "$TP"; expect "an approval row still being written is no approval to give" 1
+# host agent environment isolation and Linux user-systemd scope detachment for launch.sh
+cgroup_of() { awk -F: '$1 == "0" || $2 == "name=systemd" { print $3; exit }' "/proc/$1/cgroup" 2>/dev/null; }
+sup_gone() { local p=$1 i; for ((i = 0; i < 50; i++)); do ! kill -0 "$p" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+NO_CHECKOUT=1 topic l19; signed
+implementer 'turn() {
+  printf "bad=%s%s%s%s|proxy=%s|codex=%s|xdg=%s,%s|hp=%s,%s" \
+    "${CLAUDECODE:-}" "${CLAUDE_CODE_ENTRYPOINT:-}" "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" "${CLAUDE_CONFIG_DIR:-}" \
+    "${NODE_USE_ENV_PROXY:-}" "${CODEX_HOME:-}" "${XDG_CONFIG_HOME:-}" "${XDG_STATE_HOME:-}" "${HOME:+set}" "${PATH:+set}" > "$DIR/../../env"
+  printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn
+}'
+run env CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=host-ade CLAUDE_CONFIG_DIR="$T/parent-claude" \
+  CODEX_INTERNAL_ORIGINATOR_OVERRIDE="host-ade" NODE_USE_ENV_PROXY=1 CODEX_HOME="$T/user-codex" \
+  bash "$LAUNCH" launch "$TP" --in-place
+until_status AWAITING_APPROVAL 60
+is "launch strips parent agent runtime vars from the supervisor while keeping proxy, CODEX_HOME, XDG, HOME and PATH" \
+  "$RC $(cat "$TP/delivery/env" 2>/dev/null)" \
+  "0 bad=|proxy=1|codex=$T/user-codex|xdg=$XDG_CONFIG_HOME,$XDG_STATE_HOME|hp=set,set"
+NO_CHECKOUT=1 topic l20; signed
+implementer 'turn() { printf "%s|%s" "${CLAUDE_CONFIG_DIR-unset}" "${CLAUDE_EFFORT-unset}" > "$DIR/../../env"; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
+run env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR="$T/user-claude" CLAUDE_EFFORT=high \
+  bash "$LAUNCH" launch "$TP" --in-place
+until_status AWAITING_APPROVAL 60
+is "launch preserves CLAUDE_CONFIG_DIR in a plain shell while still clearing runtime vars" \
+  "$RC $(cat "$TP/delivery/env" 2>/dev/null)" "0 $T/user-claude|unset"
+if bash -c '. "$1/runner/lib/platform.sh"; plat_user_systemd' _ "$ROOT"; then
+  blocked() { NO_CHECKOUT=1 topic "$1"; signed; implementer 'turn() { printf "which?\n" > "$DIR/question.md"; result status=blocked; end_turn; }'; }
+  blocked l21; run bash "$LAUNCH" launch "$TP" --in-place; until_status PARKED 60
+  sup=$(kvf "$TP/delivery/supervisor" pid); cg=$(cgroup_of "$sup"); mine=$(cgroup_of $$)
+  run bash "$LAUNCH" stop "$TP"
+  is "with Linux user systemd, launch detaches supervise.sh into its own transient .scope and stop still ends it" \
+    "$RC $([[ $cg == *.scope ]] && echo scope) $([ "$cg" != "$mine" ] && echo detached) $(sup_gone "$sup" && echo stopped)" "0 scope detached stopped"
+  blocked l22; run env -u XDG_RUNTIME_DIR bash "$LAUNCH" launch "$TP" --in-place; until_status PARKED 60
+  sup=$(kvf "$TP/delivery/supervisor" pid); cg=$(cgroup_of "$sup"); run bash "$LAUNCH" stop "$TP"
+  is "without XDG_RUNTIME_DIR, launch falls back to nohup in the caller's cgroup and stop still ends it" \
+    "$RC $([ "$cg" = "$mine" ] && echo same) $(sup_gone "$sup" && echo stopped)" "0 same stopped"
+  mkdir -p "$T/bad-sd"; printf '#!/bin/sh\nexit 1\n' > "$T/bad-sd/systemd-run"; chmod +x "$T/bad-sd/systemd-run"
+  blocked l23; run env PATH="$T/bad-sd:$PATH" bash "$LAUNCH" launch "$TP" --in-place; until_status PARKED 60
+  sup=$(kvf "$TP/delivery/supervisor" pid); cg=$(cgroup_of "$sup"); run bash "$LAUNCH" stop "$TP"
+  is "when systemd-run is refused, launch falls back cleanly to nohup and stop still ends it" \
+    "$RC $([ "$cg" = "$mine" ] && echo same) $(sup_gone "$sup" && echo stopped)" "0 same stopped"
+else
+  ok "(SKIP: user systemd is not available on this host; supervisor scope detachment not asserted)"
+fi
 WF="$T/wf"; mkdir -p "$WF"; cp -R "$ROOT/contract" "$ROOT/runner" "$ROOT/delivery-workflow" "$WF/"
 git -C "$WF" init -q; git -C "$WF" add -A; git -C "$WF" commit -q -m "a workflow"
 NO_CHECKOUT=1 topic l7; signed; implementer 'turn() { sleep 3; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'

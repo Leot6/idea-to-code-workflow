@@ -78,18 +78,27 @@ abs_dir() { [ -d "$1" ] || die "no such directory: $1"; (cd "$1" && pwd -P); }
 plain_path() { [[ $1 =~ ^[A-Za-z0-9_./@+,=:-]+$ ]] || die "a path given to a session may hold only letters, digits and _ . / @ + , = : - ; this one does not: $1"; }
 
 # backend_ready <backend>: can a session start on it on this machine? Sets
-# DECL, and CLI to the first line its version command printed. rc 1, with WHY
-# set, when it has no declaration or its CLI is not installed: its version
-# command is not found. A declaration with no version command is taken at its
-# word, and a CLI missing behind it shows as a session that dies at once.
+# DECL, and CLI to the first line its version command printed on stdout (or
+# stderr only when stdout is empty, so startup warnings on stderr do not
+# pollute session.kv). rc 1, with WHY set, when it has no declaration or its
+# CLI is not installed: its version command is not found. A declaration with no
+# version command is taken at its word, and a CLI missing behind it shows as a
+# session that dies at once.
 backend_ready() {
-  local ver out
+  local ver out err rc errf
   CLI=""; WHY=""
   DECL=$(backend_decl "$1") || { WHY="no declaration for backend $1"; return 1; }
   ver=$(decl_get "$DECL" cmd.version 2>/dev/null) || return 0
-  out=$(timeout 10 sh -c "$ver" < /dev/null 2>&1)
-  [ $? -ne 127 ] || { WHY="the $1 CLI is not installed: $ver: $(printf '%s\n' "$out" | tail -1)"; return 1; }
-  CLI=$(printf '%s\n' "$out" | head -1)
+  errf=$(mktemp "${TMPDIR:-/tmp}/runner-ver.XXXXXX" 2>/dev/null) || { WHY="cannot create temporary file to check $1"; return 1; }
+  out=$(timeout 10 sh -c "$ver" < /dev/null 2> "$errf"); rc=$?
+  err=$(cat "$errf"); rm -f "$errf"
+  if [ "$rc" -eq 127 ]; then
+    [ -n "$err" ] || err=$out
+    WHY="the $1 CLI is not installed: $ver: $(printf '%s\n' "$err" | tail -1)"; return 1
+  fi
+  CLI=$(awk 'NF { print; exit }' <<< "$out")
+  [ -n "$CLI" ] || CLI=$(awk 'NF { print; exit }' <<< "$err")
+  return 0
 }
 
 # copy_input <source> <destination>: every input is self-contained, and ends

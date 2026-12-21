@@ -7,10 +7,25 @@
 #                          of its exited children counted with its own on
 #                          Linux; on macOS ps can lose them
 #   plat_clk_tck           cpu ticks per second, the unit of plat_proc_table
+#   plat_user_systemd      rc 0 when Linux user systemd can start a transient
+#                          scope; rc 1 otherwise (macOS, containers, restricted)
+#   plat_clean_host_env    unset parent agent-runtime variables before spawning
+#                          a detached supervisor or tmux server; keeps proxy,
+#                          path, XDG_* and standalone CLAUDE_CONFIG_DIR settings
 # On macOS one command the runner calls, timeout, does not exist; its
 # stand-in in compat/darwin/ is put first on PATH there and nowhere else.
 [ -n "${_RUNNER_PLATFORM_LOADED:-}" ] && return 0
 _RUNNER_PLATFORM_LOADED=1
+
+plat_clean_host_env() {
+  [ -z "${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}${CLAUDE_CODE_ENTRYPOINT:-}" ] || unset CLAUDE_CONFIG_DIR
+  unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_AGENT_SDK_VERSION \
+        CLAUDE_CODE_SESSION_ID CLAUDE_CODE_HOST_SESSION_ID \
+        CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ATTENDED \
+        CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN \
+        CLAUDE_CODE_EXECPATH CLAUDE_CODE_DESKTOP_APP_VERSION \
+        CLAUDE_EFFORT CLAUDE_PID CODEX_INTERNAL_ORIGINATOR_OVERRIDE
+}
 
 if [ "$(uname -s 2>/dev/null)" = Darwin ]; then
 
@@ -35,6 +50,7 @@ if [ "$(uname -s 2>/dev/null)" = Darwin ]; then
         printf "%s %s %d\n", $1, $2, (d * 86400 + s) * 100 + 0.5 }'
   }
   plat_clk_tck() { printf '100\n'; }
+  plat_user_systemd() { return 1; }
   _plat_compat="$(cd "$(dirname "${BASH_SOURCE[0]}")/../compat/darwin" && pwd)"
   case ":$PATH:" in *":$_plat_compat:"*) ;; *) PATH="$_plat_compat:$PATH"; export PATH ;; esac
 
@@ -59,6 +75,10 @@ else
     c=$(getconf CLK_TCK 2>/dev/null)
     case "$c" in ''|*[!0-9]*) c=100 ;; esac
     printf '%s\n' "$c"
+  }
+  plat_user_systemd() {
+    [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "$XDG_RUNTIME_DIR/systemd/private" ] \
+      && timeout 5 systemd-run --user --quiet --scope -- true > /dev/null 2>&1 < /dev/null
   }
 
 fi

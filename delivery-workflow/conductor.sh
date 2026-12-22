@@ -152,7 +152,8 @@ redo() {
   [ -n "$(hdr "$D/redo" ref)" ] || { { printf 'head: %s\nref: refs/set-aside/%s/%s.%s\n' "$(git -C "$CO" rev-parse HEAD)" "${KV[branch]}" "$(date +%s)" "$(rows_of redo | grep -c .)"
     cat "$D/redo"; } > "$D/redo.new" && mv -f "$D/redo.new" "$D/redo"; } || exit 30
   head=$(hdr "$D/redo" head); ref=$(hdr "$D/redo" ref)
-  [ -n "$tip" ] && git -C "$CO" update-ref "$ref" "$head" && git -C "$CO" reset -q --hard "$tip" \
+  [ -n "$tip" ] && git -C "$CO" merge-base --is-ancestor "$tip" "$head" 2>/dev/null \
+    && git -C "$CO" update-ref "$ref" "$head" && git -C "$CO" reset -q --hard "$tip" \
     || park checkout_failed "cannot set the slices from $from aside: ${tip:-nothing} is not where the slice before it ended"
   for d in $(awk -v s="$from" '$0 == s { f = 1 } f' "$TOPIC/plan/order"); do [ ! -e "$D/progress/$d.md" ] || mv "$D/progress/$d.md" "$D/progress/$d.${ref##*/}.md" || exit 30; done   # their progress goes aside with what they made
   grep -qF "kept at $ref:" "$D/notes.md" 2> /dev/null || { printf '\n## Done again from %s\n\n' "$from"; sed '1,/^$/d' "$D/redo"; printf '\nWhat was made before is kept at %s: reuse what still fits the plan.\n' "$ref"; } >> "$D/notes.md"
@@ -261,6 +262,7 @@ same_branch() {
 # problems <base>: what the implementer's commits fail, one line each
 problems() {
   local base=$1 c msg id t
+  git -C "$CO" merge-base --is-ancestor "$base" HEAD 2>/dev/null || echo "HEAD is no longer on top of $base: earlier commits were rewritten or dropped"
   [ -n "$(git -C "$CO" rev-list "$base..HEAD" 2>/dev/null)" ] || [ "$IMPL_PROMPT" = final ] || echo "no commit was made on top of $base"   # the final gates' repair may make none
   [ "$(git -C "$CO" symbolic-ref -q HEAD)" = "refs/heads/${KV[branch]}" ] || echo "HEAD is not on the topic branch ${KV[branch]}"
   for c in $(git -C "$CO" rev-list --reverse "$base..HEAD" 2>/dev/null); do
@@ -284,7 +286,7 @@ problems() {
 # otherwise in a temporary clean checkout of that commit. rc 1: a gate is red;
 # GATE_LOG then names the log.
 records() {
-  local base=$1 c c_base key fp missing
+  local base=$1 c c_base key fp missing n
   GATE_LOG=""
   for c in $(git -C "$CO" rev-list --reverse "$base..HEAD"); do
     c_base=$(git -C "$CO" rev-parse -q --verify "$c^^{commit}") || return 1
@@ -294,18 +296,23 @@ records() {
       fp=$(cmd_fp "${KV[$key]}"); green "$TOPIC" "${key#gate.}" "$c" "$fp" "$c_base" || missing=1
     done
     [ -n "$missing" ] || continue
+    n=$(gate_rows)
     if [ "$c" = "$(git -C "$CO" rev-parse HEAD)" ] && clean "$TOPIC" "$CO"; then
-      bash "$HERE/gate.sh" "$TOPIC" slice "$CO" > "$D/fill.log" 2>&1 || { GATE_LOG=$(red_log); return 1; }
+      bash "$HERE/gate.sh" "$TOPIC" slice "$CO" > "$D/fill.log" 2>&1 || { GATE_LOG=$(red_log "$D/fill.log" "$n"); return 1; }
     else
       temp_checkout "$c"
       bash "$HERE/gate.sh" "$TOPIC" slice "$TMP" --pristine > "$D/fill.log" 2>&1 \
-        || { GATE_LOG=$(red_log); git -C "${KV[repo]}" worktree remove --force "$TMP"; return 1; }
+        || { GATE_LOG=$(red_log "$D/fill.log" "$n"); git -C "${KV[repo]}" worktree remove --force "$TMP"; return 1; }
       git -C "${KV[repo]}" worktree remove --force "$TMP"
     fi
   done
   return 0
 }
-red_log() { complete "$D/gates.tsv" | awk -F'\t' '$3 != "0"' | tail -1 | cut -f11; }
+gate_rows() { [ -f "$D/gates.tsv" ] && complete "$D/gates.tsv" | wc -l | tr -d ' ' || echo 0; }
+red_log() { # <fallback log> <rows before gate.sh>
+  local l=""; [ ! -f "$D/gates.tsv" ] || l=$(complete "$D/gates.tsv" | awk -F'\t' -v n="$2" 'NR > n && $3 != "0" { l = $11 } END { print l }')
+  printf '%s\n' "${l:-$1}"
+}
 
 recorded() { complete "$D/ledger.tsv" | awk -F'\t' -v g="${F[gen]:-0}" -v k="$1" -v s="$SLICE" -v f="$2" 'NR > g && $2 == k && $3 == s { for (i = 6; i <= NF; i++) if ($i == f) x = 1 } END { exit !x }'; }   # <kind> <key=value>: this item has such a row in this generation
 
@@ -602,15 +609,16 @@ land_check() { rebased || park land_conflict "the rebase did not keep the branch
 # final: the final gates on the topic's last commit, in a temporary clean
 # checkout. Red, they are repaired once (mend); red after that, the plan goes back
 final() {
-  local tmp base rc
+  local tmp base rc n log
   STEP=final
   base=$(git -C "$CO" merge-base "$ONTO" HEAD) || park target_unreadable "cannot read the target branch ${KV[target]}"
-  temp_checkout "$(git -C "$CO" rev-parse HEAD)"; tmp=$TMP
+  temp_checkout "$(git -C "$CO" rev-parse HEAD)"; tmp=$TMP; n=$(gate_rows)
   bash "$HERE/gate.sh" "$TOPIC" final "$tmp" "$base" --pristine > "$D/final.log" 2>&1; rc=$?
   git -C "${KV[repo]}" worktree remove --force "$tmp"
   [ "$rc" -ne 0 ] || { ledger final_gate - result=green; return 0; }
-  fold_load; [ "${F[final]%% *}" != repaired ] || amend final_gate "a final gate is red on the topic's last commit after its repair: $(red_log)" final_gate - result=red
-  ledger final_gate - "log=$(red_log)" result=red; exec bash "$HERE/conductor.sh" "$TOPIC"   # the red first: mend, run before the landing, withdraws the approval
+  log=$(red_log "$D/final.log" "$n")
+  fold_load; [ "${F[final]%% *}" != repaired ] || amend final_gate "a final gate is red on the topic's last commit after its repair: $log" final_gate - result=red
+  ledger final_gate - "log=$log" result=red; exec bash "$HERE/conductor.sh" "$TOPIC"   # the red first: mend, run before the landing, withdraws the approval
 }
 
 # mend: the final gates' repair, an item of the final kind, the approval withdrawn

@@ -480,6 +480,18 @@ topic t102
 implementer 'turn() { if [ "$1" = 1 ]; then result status=done; else printf "the repair cannot hold\n" > "$DIR/amend.md"; result status=plan_amend; fi; end_turn; }'
 run bash "$CONDUCTOR" "$TP"
 is "a repair can hand the plan back instead of exhausting repairs" "$RC $(kvf "$TP/delivery/park" reason) $(hdr_cause "$TP/plan.amend") $(kinds | grep -c slice_done)" "20 plan_amend implementer 0"
+topic t103; printf '1\tslice.old\t1\t0\tb\th\th\t1\t1\tc\t/old/stale.log\tf\n' > "$TP/delivery/gates.tsv"
+setkv 'gate.slice.dirty=! test -e trigger || test -e cleaned || printf dirty >> a.txt'
+implementer 'turn() { if [ "$1" = 1 ]; then printf "x\n" >> a.txt; : > trigger; git add a.txt trigger; git commit -q -m "add trigger"; else git checkout -q -- a.txt; : > cleaned; git add cleaned; git commit -q --amend --no-edit; fi; result status=done; end_turn; }'
+run bash "$CONDUCTOR" "$TP"
+is "a gate that exits 0 with a dirty tree hands repair fill.log, not a stale historical log" \
+  "$RC $(grep -c 'not clean or HEAD moved' "$TP/delivery/sessions/s1-implementer-1.repair.1") $(grep -c '/old/stale.log' "$TP/delivery/sessions/s1-implementer-1.repair.1")" "0 1 0"
+topic t104; printf 's1\ns2\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s2.md"
+implementer 'turn() { if [ "$(basename "$DIR")" = s1-implementer-1 ]; then printf "1\n" >> a.txt; git commit -q -am "first part"; git rev-parse HEAD > "$DIR/../../s1_sha"
+  elif [ "$1" = 1 ]; then printf "2\n" >> a.txt; git commit -q --amend -m "rewrote first"; else git reset -q --hard "$(cat "$DIR/../../s1_sha")"; printf "2\n" >> a.txt; git commit -q -am "second part"; fi; result status=done; end_turn; }'
+run bash "$CONDUCTOR" "$TP"
+is "amending an earlier slice's commit fails the base-ancestor check and triggers repair" \
+  "$RC $(grep -c 'no longer on top of' "$TP/delivery/sessions/s2-implementer-1.repair.1")" "0 1"
 
 fi; section_end
 if section resume; then
@@ -585,6 +597,13 @@ mkdir -p "$TP/delivery/rulings"; printf 'park: %s\nscope: slice\n\nuse option b\
 run bash "$CONDUCTOR" "$TP"
 is "config change ends the old idle session and finishes in a fresh session with the new effort" \
   "$RC $(session_dirs s1 implementer) $(kvf "$TP/delivery/sessions/s1-implementer-1/session.kv" state) $(kvf "$TP/delivery/sessions/s1-implementer-2/session.kv" effort)" "0 2 ended xhigh"
+topic t83; printf 's1\ns2\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s2.md"
+implementer 'turn() { printf "x\n" >> a.txt; git commit -q -am "work"; [ "$(basename "$DIR")" != s2-implementer-1 ] || { printf "q\n" > "$DIR/question.md"; result status=blocked; end_turn; return; }; result status=done; end_turn; }'
+run bash "$CONDUCTOR" "$TP"; git -C "$CO" checkout -q --orphan rewritten && git -C "$CO" commit -q -m "rewritten" && git -C "$CO" branch -f t83 HEAD && git -C "$CO" checkout -q t83; RW=$(git -C "$CO" rev-parse HEAD)
+run bash "$LAUNCH" redo "$TP" --from s2 --text "retry"; rc_lr=$RC
+printf 'from: s2\n\nretry\n' > "$TP/delivery/redo"; run bash "$CONDUCTOR" "$TP"
+is "redo refuses when the prior slice's recorded tip is no longer an ancestor of HEAD" \
+  "$rc_lr $RC $(kvf "$TP/delivery/park" reason) $(git -C "$CO" rev-parse HEAD)" "1 20 checkout_failed $RW"
 
 fi; section_end
 if section align; then
@@ -884,6 +903,8 @@ until_status LANDED 60; is "the target is fast-forwarded to the topic" "$(git -C
 for i in $(seq 1 150); do cut -f2 "$TP/delivery/ledger.tsv" | grep -qx cleanup && break; sleep 0.2; done   # the clean-up follows the landing
 cut -f2 "$TP/delivery/ledger.tsv" | grep -qx cleanup || no "the landing records its clean-up"
 is "and the run's checkout and branch are gone" "$([ -e "$CO" ] && echo kept)$(git -C "$T/l1-repo" branch --list l1)" ""
+run bash "$LAUNCH" status "$TP" --land
+is "status --land still lists landed commits after cleanup removed the topic checkout" "$RC $(grep -c 'add line 1' <<< "$OUT") $(grep -c 'cannot change to' <<< "$OUT")" "0 1 0"
 run bash "$LAUNCH" amend "$TP" --text "one more"; expect "a landed topic is not handed back" 1
 NO_CHECKOUT=1 topic l2
 run bash "$LAUNCH" land "$TP"; expect "an approval before the topic waits for one is refused" 1
@@ -1038,6 +1059,7 @@ run bash "$LAUNCH" land "$TP"; expect "land refuses a plan changed since the own
 is "and records no approval" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
 mv "$T/l14-context" "$TP/plan/context.md"
 run bash "$LAUNCH" redo "$TP" --from s1 --text "do it again"; expect "a pending redo is recorded" 0
+run bash "$LAUNCH" status "$TP" --land; is "status --land hides a withdrawn approval once redo is pending" "$RC $(grep -c 'not waiting for approval' <<< "$OUT")" "0 1"
 run bash "$LAUNCH" land "$TP"; expect "land refuses while redo is pending" 1
 is "and cannot create a new approval for it" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
 NO_CHECKOUT=1 topic l15; signed
@@ -1075,6 +1097,8 @@ printf 'slice.s1.implementer.effort=xhigh\nslice.s1.implementer.model=%s\n' "$(k
 run bash "$LAUNCH" status "$TP" --roles
 is "status --roles shows effort, slice override, per-slice same-model warning, and running vs next diff" \
   "$RC $(grep -c 'xhigh' <<< "$OUT") $(grep -c 'slice s1: reviewer shares' <<< "$OUT") $(grep -c 'next launch differs' <<< "$OUT")" "0 1 1 1"
+run bash "$LAUNCH" rule "$TP" --text; r1=$RC; o1=$OUT; run bash "$LAUNCH" amend "$TP" --file; r2=$RC; o2=$OUT; run bash "$LAUNCH" redo "$TP" --from; r3=$RC; o3=$OUT
+is "missing option values exit 2 with usage instead of unbound variable" "$r1 $r2 $r3 $(grep -c 'unbound variable' <<< "$o1$o2$o3")" "2 2 2 0"
 
 fi; section_end
 if section supervise; then

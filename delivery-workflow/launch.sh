@@ -43,8 +43,6 @@ start_checks() { # [<1: plan.amend stands for a cause outside the topic, ruled o
       out=$(bash "$RUN" ready "${KV[$k]}" 2>&1) || refuse "${k%.backend} cannot start a session on this machine: ${out#run: }" ;;
     esac
   done
-  [ -z "${KV[rules]:-}" ] || [ -f "${KV[rules]}" ] || git -C "${KV[repo]}" cat-file -e "${KV[target]}:${KV[rules]}" 2>/dev/null \
-    || refuse "the rules file ${KV[rules]} does not exist"
   co=${KV[checkout]:-${KV[repo]}-$(basename "$TOPIC")}
   if [ -e "$co" ]; then
     br=$(git -C "$co" symbolic-ref -q --short HEAD 2>/dev/null) || refuse "$co exists and is not a checkout of a branch"
@@ -186,7 +184,7 @@ cmd_stop() {
 cmd_rule() {
   local scope="" text="" n slice f to refusal="" accept="" pilot=""
   while [ $# -gt 0 ]; do
-    case $1 in --topic) scope=topic; shift ;; --accept) accept=1; shift ;; --pilot) pilot=1; shift ;; --text) text=$2; shift 2 ;; --file) text=$(cat "$2") || refuse "cannot read $2"; shift 2 ;; *) die "$usage" ;; esac
+    case $1 in --topic) scope=topic; shift ;; --accept) accept=1; shift ;; --pilot) pilot=1; shift ;; --text) [ $# -ge 2 ] || die "$usage"; text=$2; shift 2 ;; --file) [ $# -ge 2 ] || die "$usage"; text=$(cat "$2") || refuse "cannot read $2"; shift 2 ;; *) die "$usage" ;; esac
   done
   [ -n "$text" ] || die "$usage"
   [ -z "$accept" ] || { parked && case $(kvf "$P" reason) in review_findings|rebase_findings|land_conflict) ;; *) false ;; esac; } \
@@ -215,7 +213,7 @@ cmd_rule() {
 cmd_amend() {
   local text=""
   while [ $# -gt 0 ]; do
-    case $1 in --text) text=$2; shift 2 ;; --file) text=$(cat "$2") || refuse "cannot read $2"; shift 2 ;; *) die "$usage" ;; esac
+    case $1 in --text) [ $# -ge 2 ] || die "$usage"; text=$2; shift 2 ;; --file) [ $# -ge 2 ] || die "$usage"; text=$(cat "$2") || refuse "cannot read $2"; shift 2 ;; *) die "$usage" ;; esac
   done
   [ -n "$text" ] || die "$usage"
   fold_load; [ -n "${F[last]}" ] || refuse "delivery has not started: the plan is changed in planning, the ordinary way"
@@ -229,9 +227,9 @@ cmd_amend() {
 # the owner has the slices from one on done again: done by the conductor when
 # it starts, before anything else
 cmd_redo() {
-  local from="" text="" id
+  local from="" text="" id prev="" tip co
   while [ $# -gt 0 ]; do
-    case $1 in --from) from=$2; shift 2 ;; --text) text=$2; shift 2 ;; --file) text=$(cat "$2") || refuse "cannot read $2"; shift 2 ;; *) die "$usage" ;; esac
+    case $1 in --from) [ $# -ge 2 ] || die "$usage"; from=$2; shift 2 ;; --text) [ $# -ge 2 ] || die "$usage"; text=$2; shift 2 ;; --file) [ $# -ge 2 ] || die "$usage"; text=$(cat "$2") || refuse "cannot read $2"; shift 2 ;; *) die "$usage" ;; esac
   done
   [ -n "$from" ] && [ -n "$text" ] || die "$usage"
   fold_load; [ -n "${F[last]}" ] || refuse "delivery has not started: there is nothing to do again"
@@ -241,9 +239,13 @@ cmd_redo() {
   [ ! -e "$D/amend" ] && [ ! -e "$D/redo" ] || refuse "a hand-back or a redo is asked for already"
   ! alive || parked || refuse "the topic runs: stop it first (launch.sh stop $TOPIC), and ask again once it has parked"
   for id in $(awk -v s="$from" '$0 == s { exit } { print }' "$TOPIC/plan/order"); do
-    case " ${F[done]} " in *" $id "*) ;; *) refuse "slice $id, before $from, is not done: there is no place to go back to" ;; esac
+    case " ${F[done]} " in *" $id "*) prev=$id ;; *) refuse "slice $id, before $from, is not done: there is no place to go back to" ;; esac
   done
   case " ${F[done]} " in *" $from "*) ;; *) [ "${F[next]}" = "$from" ] && [ -n "${F[impl]}" ] || refuse "slice $from has not begun: there is nothing to do again" ;; esac
+  tip=$(complete "$D/ledger.tsv" | awk -F'\t' -v s="$prev" '(s != "" ? $2 == "slice_done" && $3 == s : $2 == "start_check") { t = $4 } END { print t }')
+  kv_load "$D/topic.kv"; co=${KV[checkout]:-${KV[repo]}-$(basename "$TOPIC")}
+  [ -n "$tip" ] && [ -d "$co" ] && git -C "$co" merge-base --is-ancestor "$tip" HEAD 2>/dev/null \
+    || refuse "cannot redo from $from: ${tip:-nothing} is no longer an ancestor of HEAD (earlier commits moved by adoption or rebase)"
   printf 'from: %s\n\n%s\n' "$from" "$text" > "$D/redo" || refuse "cannot write $D/redo"
   rm -f "$D/approved" || refuse "cannot withdraw the earlier approval"
   echo "$PROG: recorded; the next launch sets the slices from $from aside and does them again: launch.sh launch $TOPIC"
@@ -275,21 +277,14 @@ supervise() {
     plat_clean_host_env
     export WF_LAUNCH_ID="$attempt"
     if plat_user_systemd; then
-      systemd-run --user --quiet --scope -- bash -c 'nohup bash "$1" "$2" >> "$3" 2>&1 < /dev/null & echo $!' \
-        _ "$root/delivery-workflow/supervise.sh" "$TOPIC" "$D/supervisor.log" 2>/dev/null < /dev/null
+      p=$(systemd-run --user --quiet --scope -- bash -c 'nohup bash "$1" "$2" >> "$3" 2>&1 < /dev/null & echo $!' \
+        _ "$root/delivery-workflow/supervise.sh" "$TOPIC" "$D/supervisor.log" 2>/dev/null < /dev/null)
+      case $p in ''|*[!0-9]*) ;; *) echo "$p"; exit 0 ;; esac
     fi
+    nohup bash "$root/delivery-workflow/supervise.sh" "$TOPIC" >> "$D/supervisor.log" 2>&1 < /dev/null &
+    echo $!
   )
   case $sup_pid in ''|*[!0-9]*) sup_pid="" ;; esac
-  if [ -z "$sup_pid" ]; then
-    sup_pid=$(
-      exec 9>&-
-      plat_clean_host_env
-      export WF_LAUNCH_ID="$attempt"
-      nohup bash "$root/delivery-workflow/supervise.sh" "$TOPIC" >> "$D/supervisor.log" 2>&1 < /dev/null &
-      echo $!
-    )
-    case $sup_pid in ''|*[!0-9]*) sup_pid="" ;; esac
-  fi
   for ((i = 0; i < 50; i++)); do
     [ "$(launch_rows)" -gt "$before" ] && return 0
     if [ "$(kvf "$D/supervisor" attempt)" = "$attempt" ]; then
@@ -330,14 +325,14 @@ cmd_land() {
 
 # the report the owner reads before he approves the landing
 land_report() {
-  local co r f l n who base head
-  kv_load "$D/topic.kv"; co=${KV[checkout]:-${KV[repo]}-$(basename "$TOPIC")}
+  local r f l n who base head
+  kv_load "$D/topic.kv"
   l=$(complete "$D/ledger.tsv" 2>/dev/null); fold_load
-  [ -n "$(awk -F'\t' '$2 == "await_approval"' <<< "$l")" ] || { echo "the topic is not waiting for approval"; return 0; }
-  r=$(awk -F'\t' '$2 == "await_approval" { last = $0 } END { print last }' <<< "$l")
+  r=$(awk -F'\t' -v g="${F[gen]:-0}" 'NR > g && $2 == "await_approval" { last = $0 } END { print last }' <<< "$l")
+  [ -n "$r" ] && [ ! -e "$TOPIC/plan.amend" ] && [ ! -e "$D/redo" ] && [ ! -e "$D/amend" ] || { echo "the topic is not waiting for approval"; return 0; }
   base=$(field "$r" onto); head=$(field "$r" head)
   echo "commits, on top of $base (the base recorded at approval):"
-  git -C "$co" log --reverse --format='  %h %s' "$base..$head"
+  git -C "${KV[repo]}" log --reverse --format='  %h %s' "$base..$head"
   echo "final gates: ${F[final]%% *}$(awk -F'\t' -v g="${F[gen]}" 'NR > g && $2 == "final_gate" { p = q; q = $0 } END { exit p !~ /\tresult=repaired/ }' <<< "$l" && echo ', after one repair')"   # the last run came right after a repair, in this generation
   f=$(awk '/^## Before landing[ \t]*$/ { on = 1; next } /^##? / { on = 0 } on && NF' "$TOPIC/plan/context.md" 2> /dev/null)   # the section, to the next of its level
   [ -z "$f" ] || { echo "before landing, the plan leaves to the owner:"; sed 's/^/  /' <<< "$f"; }

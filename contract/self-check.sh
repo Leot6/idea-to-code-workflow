@@ -371,6 +371,12 @@ git -C "$W" tag -d v2 > /dev/null
 git -C "$W" tag -a v2 --cleanup=verbatim -m '   ' "$W2"
 run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "a blank release tag message is refused" 2 "tag message is empty"
 git -C "$W" tag -d v2 > /dev/null
+git -C "$W" tag -a v1.01 -m "Leading zero." "$W2"
+run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "a malformed dotted tag is refused" 2 "no annotated release tag"
+git -C "$W" tag -d v1.01 > /dev/null
+git -C "$W" tag -a v1.1 -m "Adopt from v1." "$W2"
+run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "a dotted release tag v1.1 is accepted" 0 "$W-tw"
+git -C "$W" tag -d v1.1 > /dev/null
 git -C "$W" tag -a v2 -m "Adopt from v1." "$W2"; git -C "$W" tag -a v3 -m "Duplicate." "$W2"
 run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "duplicate release tags on one commit are refused" 2 "more than one release tag"
 git -C "$W" tag -d v3 > /dev/null

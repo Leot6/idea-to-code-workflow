@@ -23,11 +23,11 @@ NOW=$(git -C "$ROOT" rev-parse -q --verify HEAD) || die "$ROOT is not a git chec
 MAIN=$(git -C "$ROOT" worktree list --porcelain | sed -n '1s/^worktree //p')
 WT="$(cd "$(dirname "$MAIN")" && pwd -P)/$(basename "$MAIN")-$NAME"
 dirty() { ! git_clean "$1"; }
-release_tags() { # <repo> <commit> -> annotated v<n> tags peeling to <commit>, one per line
-  local out typ ref
+release_tags() { # <repo> <commit> -> annotated v<n>[.<m>[.<p>]] tags peeling to <commit>, one per line
+  local out typ ref re='^v[1-9][0-9]*(\.(0|[1-9][0-9]*)){0,2}$'
   out=$(git -C "$1" for-each-ref --points-at "$2" --format='%(objecttype)%09%(refname:short)' 'refs/tags/v*') || return 1
   while IFS=$'\t' read -r typ ref; do
-    if [ "$typ" = tag ] && [[ $ref =~ ^v[1-9][0-9]*$ ]]; then printf '%s\n' "$ref"; fi
+    if [ "$typ" = tag ] && [[ $ref =~ $re ]]; then printf '%s\n' "$ref"; fi
   done <<< "$out"
 }
 
@@ -42,7 +42,7 @@ TAG=""; MSG=""
 if [ -n "$ADOPT" ]; then
   tags=$(release_tags "$ROOT" "$NOW") || die "cannot read release tags in $ROOT"
   mapfile -t _t <<< "$tags"
-  [ -n "${_t[0]:-}" ] || die "cannot adopt ${NOW:0:12}: no annotated release tag v<n> points to it"
+  [ -n "${_t[0]:-}" ] || die "cannot adopt ${NOW:0:12}: no annotated release tag v<n>[.<m>[.<p>]] points to it"
   [ "${#_t[@]}" -eq 1 ] || die "cannot adopt ${NOW:0:12}: more than one release tag points to it (${_t[*]})"
   TAG=${_t[0]}
   MSG=$(git -C "$ROOT" for-each-ref --format='%(contents)' "refs/tags/$TAG") || die "cannot read tag message for $TAG"

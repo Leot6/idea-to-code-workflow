@@ -31,8 +31,9 @@ beside the workflow's main checkout: `workflow.sh <topic>` prints it, making
 it the first time, and both stages run from it. It moves to another version
 only when the topic adopts one, by `workflow.sh <topic> --adopt` run from a
 checkout of that version. A topic adopts only a release, a commit tagged
-`v<n>` whose tag message names the versions a topic may adopt it from and on
-what terms; a commit between releases is never adopted. It adopts between
+`v<n>` (or `v<n>.<m>`, `v<n>.<m>.<p>`) whose tag message names the versions a
+topic may adopt it from and on what terms; a commit between releases is never
+adopted. It adopts between
 steps, after every session of it is ended from its present checkout, whose
 hooks those sessions run.
 
@@ -266,7 +267,7 @@ a request, on a usage error, or on something unreadable. `workflow.sh` exits
 | `anchor.sh rm <topic> <id>` | removes an anchor |
 | `anchor.sh check <topic> <commit> [<tip>]` | every anchor against that commit, one line each beginning `anchor: <id> <result>`; a `changed` anchor comes with the file's diff. With `<tip>`, the anchors of the pin `tip` are checked against `<tip>` instead, or left out when `<tip>` is `-` |
 | `anchor.sh repin <topic> <pin> <commit>` | moves the pin and its checkout to that commit and rewrites its anchors' line numbers; refused while one of them is `changed` or `missing` |
-| `workflow.sh <topic> [--adopt] [--check]` | prints the topic's own checkout of the workflow, making it the first time; `--adopt` moves it to the annotated `v<n>` release tag of the checkout the command runs from and prints the tag message on stderr; `--check` refuses what the same request would refuse, and changes nothing |
+| `workflow.sh <topic> [--adopt] [--check]` | prints the topic's own checkout of the workflow, making it the first time; `--adopt` moves it to the annotated `v<n>[.<m>[.<p>]]` release tag of the checkout the command runs from and prints the tag message on stderr; `--check` refuses what the same request would refuse, and changes nothing |
 
 `plan_check.sh check` judges structure only. No tool parses a
 programming language or judges whether a change matters.

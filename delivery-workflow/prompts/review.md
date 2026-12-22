@@ -24,7 +24,10 @@ project's prepare command, if it declares one ({PREPARE}), and remove it after.
 does; the slice's self-check is red on `{BASE}` and green on `{HEAD}`; no name
 the change removed is still referred to, and no text in the repository still
 states as current a rule or a value it replaced or removed; no new function
-or type duplicates one the repository already has. Where the slice says it
+or type duplicates one the repository already has, or builds bespoke machinery
+for a generic job the standard library or already-adopted tools handle cleanly
+(note it, or block if it is unplanned, drops a domain quirk, or adds a defect).
+Where the slice says it
 changes no behaviour (it only moves code, or changes only tests, the data
 they run on, comments or documents), the cases it names are green on both
 commits instead: that it changes only what it says you read in the diff,
@@ -36,11 +39,13 @@ departs from the plan: a blocking finding. A fake of another part is fine.
 For a negative case, check that it reaches the target check and turns green on
 input change alone without editing source; one that fails earlier or only by
 editing source is a blocking finding.
-In every slice, ask whether each case it adds or changes would also pass a
-nearly-right implementation (a rule left out, applied in the other order, at
-the wrong edge, in the wrong case): if it would, it locks nothing. That is a
-blocking finding only when you name the implementation and the input on
-which it passes.
+Distinguish a case's own validity from the suite's coverage. Each case added
+or changed must fail on the specific fault it claims to lock; missing a
+different, unrelated fault does not invalidate it. Demanding another test is
+a blocking finding only when you name a nearly-right implementation (a rule
+left out, wrong order, wrong edge, wrong case) that breaks a requirement of
+this slice, the input on which it goes wrong, and show that this slice's and
+existing related tests combined still pass on it.
 
 Form your own conclusion and write it to `{SESSION}/review.md` before you
 open the implementer's notes, `{NOTES}`. A departure from the plan the notes

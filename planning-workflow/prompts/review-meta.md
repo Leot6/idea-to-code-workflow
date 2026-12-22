@@ -44,7 +44,9 @@ Then look for these, each against its source:
   line that is in and does not say what someone using the code would see
   without it, and on which input.
 - **Choices never made.** What does the plan treat as given that was never
-  decided: a fork that is not in the fork table?
+  decided: a fork that is not in the fork table, or domain semantics,
+  empirical quirks or acceptance criteria left implicit or absent from the
+  plan and decision record?
 - **Shared understanding.** Re-derive its claims: a model that is consistent
   with itself and contradicted by the code is exactly your target.
 

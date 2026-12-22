@@ -19,7 +19,10 @@ Enumerate first. Write two tables to `{SESSION}/tables.md`; an empty or
 "unclear" cell is a finding.
 
 1. For each slice, in the order of `order`: what state is the product in if
-   this slice's work stops halfway, and how does work go on from there?
+   this slice's work stops halfway, and how does work go on from there? Write
+   "none" (with why) only when partial execution or interruption leaves no
+   reachable inconsistent persistent state, external side effect, or broken
+   intermediate boundary.
 2. For each thing the plan gives the product that runs for a long time or
    keeps state (a process, a job, a migration, a file it writes): it is
    killed at any moment and started again. What does it find, and what does

@@ -6,11 +6,18 @@ holds says where you looked: the search and its scope, or the file read to
 its end.
 A finding has one class, the first of these that fits:
 
-- `blocking`: behaviour, correctness, conformance to the plan, a test the
-  change needs, or a duplicate of something the repository has (name it).
-  It blocks only when you can write this sentence about it: "if left as is:
-  <a concrete input or step> → <the wrong result, or the step that cannot be
-  taken>". A case the project's supported use cannot reach is a note.
+- `blocking`: behaviour, correctness, conformance to the plan, an independent
+  missing test (existing related tests combined still pass on a broken
+  implementation), or a duplicate of something the repository has (name it).
+  Constructing a failing input is not by itself enough: it blocks only when
+  you can write "if left as is: <a concrete input or step> → <the wrong
+  result, or the step that cannot be taken>" and show (1) it lies within
+  supported use (including rare reachable cases) or an explicit security,
+  permission, isolation, data-integrity or recovery requirement (assume a
+  cooperating operator on their own machine unless the plan or project
+  declares an adversary), and (2) this slice/layer owns handling it under the
+  plan, project rules or interface contract rather than a caller or external
+  boundary. Anything outside that is a note.
 - `rule`: it breaks a rule the rules file writes down; quote the rule and
   give the place in the code. So is a text the change left untrue, one that
   states as current a rule, a value or a name it replaced or removed: give

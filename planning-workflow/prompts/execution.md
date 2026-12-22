@@ -34,7 +34,8 @@ For each slice answer one question: **to build this slice, is there
 something I would have to decide that is not a local matter of how to write
 it?** Only six kinds count:
 
-1. behaviour: what the code must do in some case the slice leaves open;
+1. behaviour: what the code must do in a case within supported use or
+   declared requirements that the slice leaves open;
 2. an external contract: a format, an interface or a protocol others rely on;
 3. an interface between slices: what this slice may assume of another, or
    must offer it;

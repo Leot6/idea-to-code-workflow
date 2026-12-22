@@ -22,6 +22,15 @@ problem (published designs, well-known projects) and build on the best you
 find. These principles also hold for every topic the workflow runs: its
 protocols and prompts carry them to the sessions.
 
+- **Preserve what cannot be re-derived.** For a stronger future reader with no
+  chat history, put lasting detail in existing contracts, invariants,
+  decisions, tests and concise why-notes (`LESSONS.md`): domain semantics,
+  owner trade-offs and rejected options, empirical quirks, and independent
+  behavior-level acceptance. Reuse repository code, standard libraries and
+  already-adopted mature tools for generic jobs when they keep domain quirks
+  (without adding unnecessary dependencies); generic code is replaceable, but
+  correctness, security, permission, isolation, data-integrity and recovery
+  still require independent verification.
 - **Keep momentum.** Execute authorized work; plans and reports do not replace
   it. Verify and advance each completed handoff immediately. After two rounds
   on the same blocker without concrete progress, take over the gap or re-split

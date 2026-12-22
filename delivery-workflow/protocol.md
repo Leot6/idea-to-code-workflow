@@ -79,9 +79,9 @@ commit, which must be green before any change.
    fresh reviewer judges the fix (`prompts/rereview.md`); still blocking, the
    topic parks, and the owner accepts what is left or says what to do: the
    implementer then fixes as he says (`prompts/fix.md` with `ruling.md`)
-   and a fresh reviewer judges again. Findings of class `rule` or `note`
-   alone go back once and are not reviewed again: the implementer fixes a
-   rule finding, and fixes a note or says in its notes why it stays.
+   and a fresh reviewer judges again. Findings of class `rule` alone go back
+   once to fix the rule breach and are not reviewed again; `note` findings
+   stay in the review and appear in the landing report without starting a fix.
 4. The slice is done: its commits are recorded, the implementer's session
    ends, its notes join `delivery/notes.md`. A reviewer's session ends as
    soon as its verdict is recorded.
@@ -176,9 +176,10 @@ final gate passed there is a trial and the conductor runs it again.
 
 A review classes each finding `blocking`, `rule` or `note`, the first that
 fits (`prompts/findings-form.md`). Blocking: behaviour, correctness,
-conformance to the plan, a missing test, a duplicate of something the
-repository has; only when the reviewer can write "if left as is: <input or
-step> → <wrong result>". Rule: a written rule of the project's rules file,
+conformance to the plan, an independent missing test, or a duplicate of
+something the repository has, within the scope, trust and ownership
+boundaries of `prompts/findings-form.md`. Rule: a written rule of the
+project's rules file,
 quoted, or a text the change left stating as current a rule, a value or a
 name it replaced or removed. Note: anything else. The verdict follows the
 findings: `findings` when one blocks, else `conforms`; `plan_amend` when the
@@ -255,7 +256,7 @@ crashes).
 
 | file | what |
 |---|---|
-| `ledger.tsv` | one row per line, appended only by the conductor: `t`, `kind`, `slice` (`-` for none), `sha` (the topic branch's tip), `plan` (the plan hash), then `key=value` fields; free text only in the last field. Kinds: `launch` (a conductor started: its counts of attempts and repairs start again), `start_check`, `session` (`role`, `dir`, `how`, and on every row `op`, the step's key: its kind, then what makes it the one, as `fix:<review dir>`, `review:<redos and amendments so far>.<round>` or `repair:<n>`; where the step begins `input`, what it is: `implement`, `review`, `rereview`, `repair`, `fix`, `ruled`, `count`, `amended`, `final`, `rebase`, `rebase-review` or `rebase-rereview`, for a fresh session `attempt`, for a step sent `step`, the runner's number for it, then `outcome=running`; where it ends `outcome`, `reason`, and `waited`, its seconds waiting out a quota limit), `commit` (`commit`, its id; then its subject), `review` (`round`, `verdict`, `dir`, `head`), `accepted` (`round`, `review`, `ruling`: what a review found, accepted by the owner), `fix` (`after`, the review it answers; `blocking`: `yes`, or `no` when nothing blocked: rule findings and notes), `slice_done`, `rebase_begin` (`before`, `onto`), `rebase_end` (`after`), `adopt` (`from`, the tip the ledger had; `changed` and `added`, the commits changed or added from outside), `final_gate` (`result`: `green`, `red`, or `repaired` once the repair of a red one is done; on the red one a repair answers, `log`), `await_approval` (`remote`, `onto`, `head`; plus `moved` or `realigned` when those apply), `landed` (`target`, its tip), `cleanup` (`kept`, what git would not remove), `park` (`reason`, `step`; then its detail), `ruling` (`file`, `scope`), `unpark` (`reason`, and `id`, the park it ends), `redo` (`from`, the branch's tip before; `kept`, the ref that keeps it; then the owner's words) |
+| `ledger.tsv` | one row per line, appended only by the conductor: `t`, `kind`, `slice` (`-` for none), `sha` (the topic branch's tip), `plan` (the plan hash), then `key=value` fields; free text only in the last field. Kinds: `launch` (a conductor started: its counts of attempts and repairs start again), `start_check`, `session` (`role`, `dir`, `how`, and on every row `op`, the step's key: its kind, then what makes it the one, as `fix:<review dir>`, `review:<redos and amendments so far>.<round>` or `repair:<n>`; where the step begins `input`, what it is: `implement`, `review`, `rereview`, `repair`, `fix`, `ruled`, `count`, `amended`, `final`, `rebase`, `rebase-review` or `rebase-rereview`, for a fresh session `attempt`, for a step sent `step`, the runner's number for it, then `outcome=running`; where it ends `outcome`, `reason`, and `waited`, its seconds waiting out a quota limit), `commit` (`commit`, its id; then its subject), `review` (`round`, `verdict`, `dir`, `head`), `accepted` (`round`, `review`, `ruling`: what a review found, accepted by the owner), `fix` (`after`, the review it answers; `blocking`: `yes`, or `no` when nothing blocked: rule findings, and note findings from older versions), `slice_done`, `rebase_begin` (`before`, `onto`), `rebase_end` (`after`), `adopt` (`from`, the tip the ledger had; `changed` and `added`, the commits changed or added from outside), `final_gate` (`result`: `green`, `red`, or `repaired` once the repair of a red one is done; on the red one a repair answers, `log`), `await_approval` (`remote`, `onto`, `head`; plus `moved` or `realigned` when those apply), `landed` (`target`, its tip), `cleanup` (`kept`, what git would not remove), `park` (`reason`, `step`; then its detail), `ruling` (`file`, `scope`), `unpark` (`reason`, and `id`, the park it ends), `redo` (`from`, the branch's tip before; `kept`, the ref that keeps it; then the owner's words) |
 | `gates.tsv` | one row per gate run, 12 TAB-separated fields: `t`, `gate` (`slice.<name>` or `final.<name>`), `rc`, `secs`, `base`, `head` (HEAD when it started), `head_after`, `clean_before`, `clean_after` (1 or 0), `checkout`, `log`, `cmd_fp` (the command's `git hash-object`) |
 | `park` | kv: `reason`, `slice`, `step`, `t`, `id`, `notified`, `resolved`, `detail`; the screen beside it in `park.screen` |
 | `rulings/<slice>.<n>.md` | a document named for the park's slice, `land` during the landing, and `topic` with the scope: header `park` (the id it answers; `approval.<t>` for a refused approval, `t` that of the request), `scope` (`slice` or `topic`; `topic` for `--topic` or a park whose slice is `-`), for `--accept` `accept: yes`, and for `--pilot` `by: pilot`; the body is the ruling |

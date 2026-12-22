@@ -44,15 +44,19 @@ Templates for the files you write are in `templates/`.
   table to its end before relying on it. Reason from the core need and from
   the code as it is: the existing implementation is evidence, not a shape the
   design must keep.
-- **Look outward.** For a design part or a fork with no precedent in the
-  repository, look for how others solved it (published designs, well-known
-  projects) and say what you took from where.
-- **Necessary and sufficient.** Propose what the core need requires for the
-  project's supported use: its documented inputs, its interface, its real
-  data. No guard, flag, compatibility layer or check for a case nothing
-  shows that use to reach; a rare case it does produce is in scope. Every
-  requirement, the owner's own included, and every part of the plan answers
-  one question: what goes wrong without it (`contract/PLAN.md`, "The plan")?
+- **Look outward and preserve what cannot be re-derived.** For a design part
+  or a fork with no precedent in the repository, look for how others solved it
+  (published designs, well-known projects) and say what you took from where.
+  Prefer existing repository code, standard libraries or already-adopted
+  mature tools over bespoke generic machinery, and put lasting detail in
+  irreducible assets (`contract/PLAN.md`, "The plan").
+- **Necessary and sufficient.** Propose what the core need requires within
+  the project's supported use, declared trust boundary and ownership rules
+  (`contract/PLAN.md`, "The plan"): no guard, flag, compatibility layer or
+  check for a case nothing shows that use to reach; rare reachable cases and
+  declared security, permission, isolation, data-integrity or recovery
+  requirements stay in scope. Every requirement, the owner's own included,
+  and every part of the plan answers one question: what goes wrong without it?
 - **What blocks.** A review finding blocks only when it can state: "if left
   as is: <a concrete input or step> → <the wrong result, or the step that
   cannot be taken>", or, of a part the plan does not need
@@ -108,9 +112,11 @@ Four parts.
      evidence shows, or withdraw it; a point the design cannot do without
      becomes a fork the owner decides (Decide, below).
 3. **Not building twice.** When the design adds a function, a type or a
-   module, a row says how the repository does that job today: no equivalent
-   (with the range searched), or one that falls short (where, and an input
-   with the result it gives). It is verified like any other row.
+   module, a row says how the repository — and, for generic jobs, the
+   language standard library or an already-adopted mature tool — does that
+   job today: no equivalent (with the range searched), or one that falls
+   short (where, and an input or domain quirk with the result it gives). It
+   is verified like any other row.
 4. **Where documents and code disagree.** The passage, what the code shows,
    and what you propose. One the plan would bear weight on goes to the owner
    as a brief item; the rest are recorded.
@@ -147,7 +153,9 @@ no drafting starts on it.
     defaults digest for the owner to strike. Conclusion: `default`.
 
   Drafting starts when every fork has a conclusion. A rejected option and why
-  stay in the fork row and the brief.
+  stay in the fork row and the brief; carry slice-local ones (and empirical
+  quirks) an implementer could re-try into that slice's `## Pitfalls`, and
+  cross-cutting ones into `context.md` or `invariants.md`.
 
 ## 4. Decide — briefs and `planning/decisions.md`
 

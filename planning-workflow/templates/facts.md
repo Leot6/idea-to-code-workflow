@@ -22,7 +22,8 @@ searched.
 ## Not building twice
 
 For each function, type or module the design adds: the fact row that says
-how the repository does that job today.
+how the repository — and, for generic jobs, the language standard library or
+an already-adopted mature tool — does that job today.
 
 | what the design adds | fact row |
 |---|---|

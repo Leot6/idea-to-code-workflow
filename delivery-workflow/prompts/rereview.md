@@ -16,17 +16,22 @@ slice's whole change, `{BASE}..{HEAD}`.
 Your scope is three things:
 
 - each earlier finding of class `blocking` or `rule`: fixed; refuted, and
-  the refutation holds; still there; or brought back by the fix. An earlier
-  note was the implementer's to settle: do not judge or raise it again;
+  the refutation holds (including scope, ownership or existing-coverage
+  evidence); still there; or brought back by the fix. Do not escalate an
+  earlier note;
 - what the fix itself changed, applying the same test-validity checks to any
   test it added or edited (reaches the target check, turns green on input
-  change alone without editing source, and fails a nearly-right implementation);
-- what the fix broke that worked before.
+  change alone without editing source, and fails on the specific fault it
+  claims to lock);
+- any regression in existing supported behaviour or declared requirements the
+  fix broke (removing behaviour the plan or an owner ruling replaces or
+  forbids is not a regression).
 
 Write `{SESSION}/review.md`: one line per earlier blocking or rule finding
 with its disposition, then your findings, then, if a blocking finding
 remains, what the owner rules on: one short case with its numbers, in plain
-words, traced through accepting the work as it is and through a fix, each
-to its result.
+words, traced through accepting as is, a targeted fix or simplification, and
+— if successive fixes are escalating complexity instead of converging —
+rethinking via `redo` or `plan_amend`.
 
 {FINDINGS_FORM}

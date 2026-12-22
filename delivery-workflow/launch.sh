@@ -346,7 +346,7 @@ land_report() {
   echo "rebases: $r$( [ "$r" -eq 0 ] || echo ", a session resolving conflicts in $n of them")"
   [ ! -s "$D/land-anchors" ] || { echo "code the plan rests on that changed on the target:"; sed 's/^/  /' "$D/land-anchors"; }
   echo "notes the reviews left:"; for f in "$D"/sessions/*-reviewer-*/findings/*.md; do [ -e "$f" ] && [ "$(hdr "$f" class | sed -n 1p)" = note ] && echo "  $(hdr "$f" title | sed -n 1p) ($f)"; done
-  echo "fixes of rule findings and notes, not reviewed again:"; awk -F'\t' '$2 == "fix" && /blocking=no/ { print "  " ($3 == "land" ? "the landing" : "slice " $3) ", after " substr($6, 7) }' <<< "$l"
+  echo "fixes with nothing blocking, not reviewed again:"; awk -F'\t' '$2 == "fix" && /blocking=no/ { print "  " ($3 == "land" ? "the landing" : "slice " $3) ", after " substr($6, 7) }' <<< "$l"
   echo "blocking findings the owner accepted:"
   awk -F'\t' '$2 == "accepted" { print $3 "\t" $0 }' <<< "$l" | while IFS=$'\t' read -r slice r; do
     for f in "$D/sessions/$(field "$r" review)"/findings/*.md; do [ -e "$f" ] && [ "$(hdr "$f" class | sed -n 1p)" = blocking ] && echo "  slice $slice: $(hdr "$f" title | sed -n 1p) ($f)"; done

@@ -11,9 +11,8 @@ written; and the change since the earlier review, `git -C {CHECKOUT} diff {FROM}
 within the rebase, `git -C {CHECKOUT} range-diff --creation-factor=100 {OLD_BASE}..{BEFORE} {ONTO}..{HEAD}`.
 Your scope is each earlier finding of class `blocking` or `rule` (fixed;
 refuted, and the refutation holds; still there; or brought back by the
-fix), what the fix itself changed, and what it broke that worked before. An
-earlier note was the implementer's to settle: do not judge or raise it
-again. Write `{SESSION}/review.md`: one line per earlier blocking or rule
+fix), what the fix itself changed, and what it broke that the target or
+topic's commits require. Do not escalate an earlier note. Write `{SESSION}/review.md`: one line per earlier blocking or rule
 finding with its disposition, then your findings, then, if a blocking
 finding remains, what the owner rules on: one short case with its numbers,
 in plain words, traced through accepting the rebase as it is and through a

@@ -51,7 +51,12 @@ The plan is written at the level of commits grouped into slices. It names
 what changes by symbol and never carries line numbers, commands to type or
 code: those go stale as the code moves, and the implementer reads the code
 anyway. Any statement that something is absent or no longer holds states the
-range that was searched.
+range that was searched. Focus lasting detail on what a cold future reader
+with no chat history cannot deduce — domain semantics, owner trade-offs and
+rejected options, empirical quirks, invariants and independent behavior-level
+checks — and reuse the repository, standard libraries or already-adopted
+mature tools for generic jobs when they keep domain semantics (without adding
+unnecessary dependencies).
 
 Every part of the plan is needed: a slice, a guarantee or a commit's
 change when, without it, the code and the other parts would break a
@@ -65,7 +70,15 @@ do what they need, on an input the project's supported use is shown to
 produce. Such a requirement asks only for that outcome: against something
 else that gives it, a where or how its line sets stands only when the line
 names that thing and says the owner kept it knowing that. One with no such
-outcome stands only when its line says he kept it knowing so.
+outcome stands only when its line says he kept it knowing so. Assume a
+cooperating operator on their own machine unless `context.md` declares an
+adversary or untrusted boundary; explicit security, permission, isolation,
+data-integrity and recovery requirements bind within that boundary, and rare
+inputs supported use genuinely produces stay in scope. Constructing a failing
+input does not by itself expand scope: a new defense needs a supported-use or
+declared-boundary basis, a real consequence, and ownership grounded in the
+plan, project rules or interface contract rather than assigned to a caller or
+external check.
 
 ### `context.md`
 
@@ -78,7 +91,8 @@ when its prompt names the plan or this file. It has these sections:
 - `## Scope` — what is in and what is out, each line with where it comes
   from: a passage of the owner's words ("…"), or "author's inference". A
   line that is in also says what someone using the code would see without
-  it, and on which input.
+  it, and on which input. State any trust or untrusted-input boundary and
+  what gates and slice self-checks prove versus callers or `## Before landing`.
 - `## Coverage` — a table mapping each in-scope line to the slices that
   realize it, or to the line under `## Before landing` that leaves its
   proof to the owner.
@@ -134,11 +148,15 @@ followed by at least one non-blank line.
 - `## Self-check` — the check that locks it: the case's name, what it
   asserts, and why it is red while the change is missing or nearly right:
   the rule left out, applied in the other order, at the wrong edge, or in
-  the wrong case. A case a nearly-right implementation also passes locks
-  nothing, so the case sits where the right and the nearly-right part: at an
-  edge of the input (empty, the last one, a value that looks like another),
-  where two rules both apply or two events can come in either order, or
-  where work is cut off and taken up again. A slice that changes no
+  the wrong case. Each case must fail on the specific fault it claims to
+  lock (missing an unrelated fault does not invalidate it); sufficiency
+  belongs to the slice's and existing related tests together, so a new case
+  is needed only when the combined suite still passes a nearly-right
+  implementation that breaks a requirement. Place each case where right and
+  nearly-right part: at an edge of the input (empty, the last one, a value
+  that looks like another), where two rules both apply or two events can
+  come in either order, or where work is cut off and taken up again. A slice
+  that changes no
   behaviour, because it only moves code or changes only tests, the data they
   run on, comments or documents, says so here. It has no case that is red
   without it: it names the cases that already hold that behaviour, green
@@ -147,7 +165,9 @@ followed by at least one non-blank line.
   no case asserts it.
 
 Optional sections: `## Reference commits`, `## Invariants` (the ones this
-slice touches), `## Pitfalls`, and `## Known open`: what the plan leaves open
+slice touches), `## Pitfalls` (slice-local rejected options and empirical
+quirks delivery must not re-open; cross-cutting ones belong in `context.md`
+or `invariants.md`), and `## Known open`: what the plan leaves open
 on purpose, each entry a question and the default the implementer follows.
 When the case arises and its default does not fit, the implementer asks the
 owner.

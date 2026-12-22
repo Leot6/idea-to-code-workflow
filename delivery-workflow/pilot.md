@@ -43,7 +43,8 @@ with a loop of your own. On each return, read `status`:
   the owner.
 
 Tell the owner, too, of whatever looks wrong between returns: a slice that
-runs far longer than the others, the same park twice.
+runs far longer than the others, the same park twice, or repeated repairs or
+fixes that keep growing the same mechanism's complexity instead of converging.
 
 ## Parks
 
@@ -82,6 +83,11 @@ Write it so the owner can rule from it alone, in plain words: the question in
 a sentence; one short case with its numbers, traced through each option to
 its result and its cost; why it needs the owner; your recommendation and the
 strongest argument against it; what you verified and what you only inferred.
+On `review_findings` (or a patching spiral), check whether consecutive fixes
+are adding layers instead of solving the root cause, and trace the owner's
+levers — `rule` to simplify within the signed plan, `rule --accept`,
+`redo --from <slice>`, or `amend` when simplifying changes the plan — not
+just patching again.
 Relay the answer word for word: `rule --text "<the owner's words>"`, with
 `--topic` when the owner means every slice from here on, and `--accept` only
 when he accepts what a second review still finds (`review_findings`,

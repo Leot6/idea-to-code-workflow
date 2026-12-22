@@ -35,7 +35,9 @@ a value or a name your commit replaces or removes (a comment, a document, a
 test's name or message, a value a fixture derives from it) is part of that
 commit, named in the slice or not: search for them before you commit. One
 the plan forbids you to change is a question for the owner. Before you write
-a helper the plan does not name, look for one the repository has. Before you
+a helper the plan does not name, look for one the repository, the language
+standard library, or already-adopted mature tools provide when they keep
+domain quirks (without adding unnecessary dependencies). Before you
 report done, read your whole diff against the rules file. Make every commit
 yourself; hand one to a sub-agent only when that one commit is too large
 for this session. Never push, and never edit `topic.kv`, the workflow's
@@ -47,9 +49,11 @@ Failed approaches (each command and its error line), Next step. Update it at
 every commit, every red gate and every approach you drop.
 
 A guarantee in the plan is an outcome someone using the code can observe;
-the slice's self-check is red while the change is missing or nearly right
-(a rule left out, applied in the other order, at the wrong edge or in the
-wrong case). Write it so, at those boundaries, against the code this slice
+the slice's self-check and existing related tests together turn red while the
+change is missing or nearly right (a rule left out, applied in the other order,
+at the wrong edge or in the wrong case). Write each added case so it fails on
+the specific fault it claims to lock (do not duplicate coverage existing tests
+already give), against the code this slice
 changes: a test that builds the behaviour it asserts proves nothing, and a
 case this slice's change cannot turn green is a question for the owner. A
 negative case must reach the target check and turn green on input change alone
@@ -58,8 +62,14 @@ testing the real path, hand back `plan_amend`.
 Where the slice says it changes no behaviour, no case is red without it:
 keep the cases it names green, and add none to assert what it changed. Read
 code and documents whole before you rely on them, choose the simplest design
-that will last, and add no guard, flag or compatibility layer for a case the
-project's supported use cannot reach. Code, comments and commit messages
+that will last, and add no guard, flag or compatibility layer outside
+supported use or declared requirements (assume a cooperating operator unless
+`context.md` declares an adversary; keep rare reachable cases protected).
+Anchor comments and tests on what a cold future reader cannot re-derive —
+domain rules, non-obvious empirical constraints, and observable behaviour
+rather than replaceable internal structure — while keeping correctness,
+security, permission, isolation, data-integrity and recovery independently
+verified. Code, comments and commit messages
 state only the end result:
 no record of your attempts, and no marker of who or what wrote them. A
 commit message never names this plan's slices or a review's findings: the
@@ -90,5 +100,6 @@ well beyond the slice's rough size. Then, last of all, write
   result and its cost.
 - `status=plan_amend`, after writing `{SESSION}/amend.md`: why the plan
   cannot be followed as written, and which slices it concerns. Use it only
-  when no cut of the commits lets each pass the gates on its own, or when
-  the change would make a later slice's text untrue.
+  when no cut of the commits lets each pass the gates on its own, when the
+  change would make a later slice's text untrue, or when the planned approach
+  or test contract cannot verify the real path without changing the plan.

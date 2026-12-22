@@ -379,7 +379,7 @@ findings_of() {
 }
 
 # judge <review session>: VERDICT (conforms, findings or plan_amend) from what
-# the review wrote, and TOFIX, its findings: all go to the implementer
+# the review wrote, and TOFIX, its blocking and rule findings; notes stay out of TOFIX
 judge() {
   local n c f v; VERDICT=conforms; TOFIX=""
   ses_current "$1" || park session_unreadable "the reviewer of $SLICE left a result that is not the one the runner sealed: $1/result.kv"
@@ -391,6 +391,7 @@ judge() {
   while IFS=$'\t' read -r n c; do
     [ -n "$n" ] || continue
     [ "$c" != blocking ] || VERDICT=findings
+    [ "$c" != note ] || continue
     f="$1/findings/$n.md"; [ -f "$f" ] || f="$1/result.kv, the line finding.$n"
     TOFIX+="${TOFIX:+, }\`$f\`"
   done < <(findings_of "$1")
@@ -483,8 +484,8 @@ begin() {
 # reviews: a review that blocks gets one fix and a fresh review. When the
 # second still blocks, the owner rules: he accepts what is left, and the item
 # is done as it is; or the implementer fixes as he says, and a fresh review
-# judges again. Rule findings and notes with nothing blocking go back once
-# and are not reviewed again.
+# judges again. Rule findings with nothing blocking go back once and are not
+# reviewed again; notes stay recorded without starting a fix.
 reviews() {
   local round=1 r=""
   review 1

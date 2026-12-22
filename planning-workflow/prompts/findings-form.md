@@ -10,12 +10,17 @@ it states "without it: <an input; for a slice, what its `## Why` names> →
 <the requirement still holds or is itself not needed, because …; or
 nothing shows the project's supported use to produce that input: what you
 searched>". The project's rules are {RULES}, its gates the `gate.` lines
-of `{TOPIC}/topic.kv`. An "if left as is" finding on an input or step the
-project's supported use cannot reach (its documented inputs, its
-interface, its real data) is a note; a finding that asks for a guard, a
-flag or a compatibility layer names the reachable case it is for. A
-finding that proposes another way of doing something states the concrete
-gain (fewer slices, a kind of risk removed) and which sentence of the core
+of `{TOPIC}/topic.kv`. Constructing a failing input is not by itself enough
+to block: an "if left as is" finding outside supported use, outside the
+declared trust boundary (cooperating operator unless `context.md` declares an
+adversary), or assigned by the plan, project rules or interface contract to a
+caller or external check is a note ({CONTRACT}, "The plan"). Rare reachable
+cases and explicit security, permission, isolation, data-integrity or recovery
+requirements remain blocking. A finding asking for a guard, flag or
+compatibility layer names its scope basis, consequence and why this layer owns
+it; one asking for another test names an independent requirement-breaking
+implementation that existing related tests combined still pass on. A finding
+that proposes another way of doing something states the concrete gain (fewer slices, a kind of risk removed) and which sentence of the core
 need it serves. When you write that something does not exist or is not
 used, state what you searched.
 

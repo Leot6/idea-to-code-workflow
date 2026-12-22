@@ -348,12 +348,13 @@ run bash "$CONDUCTOR" "$TP"; expect "a finding whose line and file disagree" 0
 is "counts as blocking: it is fixed and reviewed again" "$(reviews)" "findings conforms "
 topic t6; BASE6=$(git -C "$CO" rev-parse HEAD)
 reviewer "turn() { $(finding 1 note) result status=done verdict=conforms finding.1=note; end_turn; }"
-run bash "$CONDUCTOR" "$TP"; expect "a note with nothing blocking goes to the implementer" 0
-is "once, and is not reviewed again" "$(reviews)$(git -C "$CO" rev-list --count "$BASE6..t6")" "conforms 2"
+run bash "$CONDUCTOR" "$TP"; expect "a note with nothing blocking starts no unreviewed fix" 0
+is "no extra commit, and the note stays in the landing report" \
+  "$(reviews)$(git -C "$CO" rev-list --count "$BASE6..t6") $(bash "$LAUNCH" status "$TP" --land 2>/dev/null | grep -c 'findings/1[.]md')" "conforms 1 1"
 topic t121
 reviewer "turn() { if [ \"\$(basename \"\$DIR\")\" = s1-reviewer-1 ]; then $(finding 1 blocking) $(finding 2 note) result status=done verdict=findings finding.1=blocking finding.2=note; else result status=done verdict=conforms; fi; end_turn; }"
 run bash "$CONDUCTOR" "$TP"
-is "a note beside a blocking finding goes back with it" "$(reviews)$(grep -o 'findings/[12][.]md' "$TP/delivery/sessions/s1-implementer-1.fix.s1-reviewer-1" | sort -u | grep -c .)" "findings conforms 2"
+is "a note beside a blocking finding is not sent to fix" "$(reviews)$(grep -o 'findings/[12][.]md' "$TP/delivery/sessions/s1-implementer-1.fix.s1-reviewer-1" | sort -u | tr '\n' ' ')" "findings conforms findings/1.md "
 topic t7; reviewer "turn() { printf 'edited\\n' >> a.txt; result status=done verdict=conforms; end_turn; }"
 run bash "$CONDUCTOR" "$TP"; expect "a reviewer that changes the checkout" 20
 is "stops the topic" "$(kvf "$TP/delivery/park" reason)" "reviewer_changed_code"

@@ -34,7 +34,7 @@ branch; a topic branch that holds commits the target does not, before this
 run recorded any; a park that needs a ruling and has none, unless the owner
 handed the plan back; with `--adopt`, a session of the topic still alive, or
 `launch.sh` run from the topic's own checkout of the workflow. It prints the
-backend and model each role runs on, says when the reviewer shares the
+backend, model and effort each role runs on, says when the reviewer shares the
 implementer's, sends a test notice, and copies `topic.kv` to
 `delivery/topic.kv`: the run reads only that copy. Once the run is started,
 it prints the line that opens the topic's panel (`monitor.sh`).
@@ -178,10 +178,9 @@ A review classes each finding `blocking`, `rule` or `note`, the first that
 fits (`prompts/findings-form.md`). Blocking: behaviour, correctness,
 conformance to the plan, an independent missing test, or a duplicate of
 something the repository has, within the scope, trust and ownership
-boundaries of `prompts/findings-form.md`. Rule: a written rule of the
-project's rules file,
-quoted, or a text the change left stating as current a rule, a value or a
-name it replaced or removed. Note: anything else. The verdict follows the
+boundaries of `prompts/findings-form.md`. Rule: a written rule of the project's
+rules file, quoted, or a text the change left stating as current a rule, a value
+or a name it replaced or removed. Note: anything else. The verdict follows the
 findings: `findings` when one blocks, else `conforms`; `plan_amend` when the
 plan must change. A finding whose result line and file disagree, or that has
 only one of the two, counts as blocking. A reviewer runs in the topic checkout
@@ -262,7 +261,7 @@ crashes).
 | `rulings/<slice>.<n>.md` | a document named for the park's slice, `land` during the landing, and `topic` with the scope: header `park` (the id it answers; `approval.<t>` for a refused approval, `t` that of the request), `scope` (`slice` or `topic`; `topic` for `--topic` or a park whose slice is `-`), for `--accept` `accept: yes`, and for `--pilot` `by: pilot`; the body is the ruling |
 | a session's `result.kv` | implementer: `status=done`, `blocked` or `plan_amend`. Reviewer: `status=done`, `verdict`, and `finding.<n>=<class>` per finding. Either counts only while its hash matches the completing `outcome.kv`'s `result_fp` |
 | `workflow` | kv: `path`, `commit` (`in-place` for a workflow run where it is) |
-| `supervisor` | kv: `pid`, `t`, `repeats`, `crashes`, and `stopped=crashes` once it gave up |
+| `supervisor` | kv: `pid`, `start`, `t`, `repeats`, `crashes`, `attempt`, and `stopped=crashes` once it gave up |
 
 A row of a file appended to counts once it ends in a newline: the line a
 writer is still writing is not read. Where a run stands is one reading of

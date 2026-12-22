@@ -22,7 +22,7 @@ Everything about a topic lives in its directory, outside this repository:
     ├── decisions.md    what the owner decided, in his words
     ├── briefs/         what was put to the owner, one file per sitting
     ├── responses/      your answer to each blocking finding, <finding id>.md
-    ├── converged/      the plan as it last converged, kept by converge.sh
+    ├── converged/      the plan as it last converged, kept by converge.sh (with converged.kv)
     ├── closeouts/      where each of your sessions stopped
     └── sessions/       one directory per dispatched session
 ```

@@ -57,30 +57,28 @@ start_checks() { # [<1: plan.amend stands for a cause outside the topic, ruled o
 }
 
 roles_of() { # <kv file> <source label>: each role's backend, model and effort, plus slice overrides and same-model warnings
-  local src=$2 r k s ib im rb rm; local -a ov=()
+  local src=$2 r k s ib im rb rm; local -a ov=() sm=()
   kv_load "$1"
   for r in implementer reviewer; do
     echo "$PROG: $r: $(role_kv - "$r" backend) $(role_kv - "$r" model) $(role_kv - "$r" effort) ($src)"
+    ov=()
     for k in "${KV_ORDER[@]}"; do
       case $k in slice.*."$r".backend|slice.*."$r".model|slice.*."$r".effort)
-        s=${k#slice.}; s=${s%%.*}; case " ${ov[*]} " in *" $s "*) ;; *) ov+=("$s") ;; esac ;;
+        s=${k#slice.}; s=${s%%.*}
+        case " ${ov[*]} " in *" $s "*) ;; *) ov+=("$s") ;; esac
+        case $k in *.effort) ;; *) case " ${sm[*]} " in *" $s "*) ;; *) sm+=("$s") ;; esac ;; esac ;;
       esac
     done
     for s in "${ov[@]}"; do echo "$PROG:   slice $s: $(role_kv "$s" "$r" backend) $(role_kv "$s" "$r" model) $(role_kv "$s" "$r" effort)"; done
-    ov=()
   done
   [ "$(role_kv - implementer backend)/$(role_kv - implementer model)" != "$(role_kv - reviewer backend)/$(role_kv - reviewer model)" ] \
     || echo "$PROG: the reviewer runs on the implementer's own backend and model; each review shares its blind spots"
-  for k in "${KV_ORDER[@]}"; do
-    case $k in slice.*.*.backend|slice.*.*.model) s=${k#slice.}; s=${s%%.*}; case " ${ov[*]} " in *" $s "*) ;; *) ov+=("$s") ;; esac ;; esac
-  done
-  for s in "${ov[@]}"; do
+  for s in "${sm[@]}"; do
     ib=$(role_kv "$s" implementer backend); im=$(role_kv "$s" implementer model)
     rb=$(role_kv "$s" reviewer backend); rm=$(role_kv "$s" reviewer model)
     [ "$ib/$im" != "$rb/$rm" ] || echo "$PROG: slice $s: reviewer shares the implementer's backend and model ($ib $im)"
   done
 }
-roles() { roles_of "$TOPIC/topic.kv" "topic.kv"; }
 roles_status() { # status --roles: read-only preview of running vs next launch and live session match
   local d s b m e nb nm ne
   if [ -f "$D/topic.kv" ]; then
@@ -150,7 +148,7 @@ cmd_launch() {
     park_bak=$(cat "$P")
     sed 's/^resolved=0$/resolved=1/' "$P" > "$P.tmp" && mv "$P.tmp" "$P"
   fi
-  roles
+  roles_of "$TOPIC/topic.kv" "topic.kv"
   # the notice a park sends, tried once; when nothing takes it, the reason the
   # notification command gave is said with where to set one
   out=$(bash "$RUN" notify info test "$(basename "$TOPIC"): delivery is starting; this is the notice a park sends" ${KV[notify.cmd]:+--notify "${KV[notify.cmd]}"} 2>&1) \
@@ -242,7 +240,7 @@ cmd_redo() {
     case " ${F[done]} " in *" $id "*) prev=$id ;; *) refuse "slice $id, before $from, is not done: there is no place to go back to" ;; esac
   done
   case " ${F[done]} " in *" $from "*) ;; *) [ "${F[next]}" = "$from" ] && [ -n "${F[impl]}" ] || refuse "slice $from has not begun: there is nothing to do again" ;; esac
-  tip=$(complete "$D/ledger.tsv" | awk -F'\t' -v s="$prev" '(s != "" ? $2 == "slice_done" && $3 == s : $2 == "start_check") { t = $4 } END { print t }')
+  if [ -n "$prev" ]; then tip=$(rows_of slice_done "$prev" | tail -1 | cut -f4); else tip=$(rows_of start_check | tail -1 | cut -f4); fi
   kv_load "$D/topic.kv"; co=${KV[checkout]:-${KV[repo]}-$(basename "$TOPIC")}
   [ -n "$tip" ] && [ -d "$co" ] && git -C "$co" merge-base --is-ancestor "$tip" HEAD 2>/dev/null \
     || refuse "cannot redo from $from: ${tip:-nothing} is no longer an ancestor of HEAD (earlier commits moved by adoption or rebase)"
@@ -326,10 +324,11 @@ cmd_land() {
 # the report the owner reads before he approves the landing
 land_report() {
   local r f l n who base head
+  [ -f "$D/topic.kv" ] || { echo "the topic is not waiting for approval"; return 0; }
   kv_load "$D/topic.kv"
   l=$(complete "$D/ledger.tsv" 2>/dev/null); fold_load
   r=$(awk -F'\t' -v g="${F[gen]:-0}" 'NR > g && $2 == "await_approval" { last = $0 } END { print last }' <<< "$l")
-  [ -n "$r" ] && [ ! -e "$TOPIC/plan.amend" ] && [ ! -e "$D/redo" ] && [ ! -e "$D/amend" ] || { echo "the topic is not waiting for approval"; return 0; }
+  [ -n "$r" ] && [ -n "${F[awaiting]}${F[landed]}" ] && [ ! -e "$D/redo" ] && [ ! -e "$D/amend" ] || { echo "the topic is not waiting for approval"; return 0; }
   base=$(field "$r" onto); head=$(field "$r" head)
   echo "commits, on top of $base (the base recorded at approval):"
   git -C "${KV[repo]}" log --reverse --format='  %h %s' "$base..$head"

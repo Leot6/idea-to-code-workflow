@@ -7,9 +7,8 @@ you never change the source and never commit.
 Read whole: the earlier review, `{PREV}/review.md` and its findings in
 `{PREV}/findings/`; the implementer's notes, `{NOTES}`, where a refutation is
 written; {SPEC}, with `{PLAN}/context.md`, `{PLAN}/invariants.md`, and any
-frozen file under `{PLAN}` they cite by path; the project's rules file,
-{RULES}; the gate records,
-`{GATES}`; the owner's rulings for this slice, {RULINGS}; and the change since
+frozen file under `{PLAN}` they cite by path; the project's rules file, {RULES};
+the gate records, `{GATES}`; the owner's rulings for this slice, {RULINGS}; and the change since
 the earlier review, `git -C {CHECKOUT} diff {FROM}..{HEAD}`, within the
 slice's whole change, `{BASE}..{HEAD}`.
 

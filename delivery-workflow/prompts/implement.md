@@ -51,9 +51,8 @@ every commit, every red gate and every approach you drop.
 A guarantee in the plan is an outcome someone using the code can observe;
 the slice's self-check and existing related tests together turn red while the
 change is missing or nearly right (a rule left out, applied in the other order,
-at the wrong edge or in the wrong case). Write each added case so it fails on
-the specific fault it claims to lock (do not duplicate coverage existing tests
-already give), against the code this slice
+at the wrong edge or in the wrong case). Write each added case so it fails on the specific fault it claims to lock (do
+not duplicate coverage existing tests already give), against the code this slice
 changes: a test that builds the behaviour it asserts proves nothing, and a
 case this slice's change cannot turn green is a question for the owner. A
 negative case must reach the target check and turn green on input change alone
@@ -69,11 +68,10 @@ Anchor comments and tests on what a cold future reader cannot re-derive —
 domain rules, non-obvious empirical constraints, and observable behaviour
 rather than replaceable internal structure — while keeping correctness,
 security, permission, isolation, data-integrity and recovery independently
-verified. Code, comments and commit messages
-state only the end result:
-no record of your attempts, and no marker of who or what wrote them. A
-commit message never names this plan's slices or a review's findings: the
-product repository does not know them.
+verified. Code, comments and commit messages state only the end result: no
+record of your attempts, and no marker of who or what wrote them. A commit
+message never names this plan's slices or a review's findings: the product
+repository does not know them.
 
 **What you decide, and what you do not.** You decide only what meets all
 four: it follows from the rules; it can be undone within commits nobody has

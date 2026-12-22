@@ -819,9 +819,10 @@ fresh; edit "$PLAN/slices/s1.md" 's/change limit()/change limit() now/'; replan;
 edit "$PLAN/slices/s1.md" 's/now/again/'; replan; ses "$TP" execution-3 execution "" "$H2" gaps=0
 edit "$PLAN/slices/s1.md" 's/again/once more/'; replan; frame
 is "unread slices alone after two rounds stay the author's turn and show unread" "$(state_is) $(grep -c '2 slice(s) unread' <<< "$OUT")" "AUTHORS_TURN 1"
-fresh; ses "$TP" review-meta-2 review meta "$H"; printf 'status=done\nfinding.meta-1 = Blocking\n' > "$TP/planning/sessions/review-meta-2/result.kv"
-ses "$TP" reread-meta-1 reread meta "$H"; printf 'status=done\nclosed.meta-1 = Fixed\n' > "$TP/planning/sessions/reread-meta-1/result.kv"; frame
-is "recent session counts match gate trimming and case rules" "$(grep -c 'review-meta-2.*1 blocking, 0 notes' <<< "$OUT") $(grep -c 'reread-meta-1.*1 closed, 0 hold, 0 new' <<< "$OUT")" "1 1"
+fresh; ses "$TP" review-meta-2 review meta "$H" "finding.meta-1= Blocking"; finding "$TP" review-meta-2 meta-1 "spaced"
+ses "$TP" reread-meta-1 reread meta "$H" "closed.meta-1= Fixed"; frame
+is "recent session counts and convergence gate agree on trimmed/mixed-case values" \
+  "$(grep -c 'review-meta-2.*1 blocking, 0 notes' <<< "$OUT") $(grep -c 'reread-meta-1.*1 closed, 0 hold, 0 new' <<< "$OUT") $(grep -c 'review 0' <<< "$OUT")" "1 1 1"
 fresh; edit "$PLAN/context.md" 's/configurable/configurable at start/'; replan; ses "$TP" execution-2 execution "" "$H2" gaps=1; gapfiles "$TP" execution-2 1
 edit "$PLAN/context.md" 's/at start/at its start/'; replan; ses "$TP" execution-3 execution "" "$H2" gaps=1; gapfiles "$TP" execution-3 1
 ses "$TP" verify-2 verify "" "$H2"; rm "$TP/planning/sessions/verify-2/outcome.kv"; live verify-2 running; frame

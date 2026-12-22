@@ -27,13 +27,12 @@ states as current a rule or a value it replaced or removed; no new function
 or type duplicates one the repository already has, or builds bespoke machinery
 for a generic job the standard library or already-adopted tools handle cleanly
 (note it, or block if it is unplanned, drops a domain quirk, or adds a defect).
-Where the slice says it
-changes no behaviour (it only moves code, or changes only tests, the data
-they run on, comments or documents), the cases it names are green on both
-commits instead: that it changes only what it says you read in the diff,
-and you ask no case to assert it. In any other slice, for each case it adds
-or changes, write in `review.md` the code of this diff, outside the tests,
-that turns it from red to green. A case with no such code, because its test
+Where the slice says it changes no behaviour (it only moves code, or changes
+only tests, the data they run on, comments or documents), the cases it names
+are green on both commits instead: that it changes only what it says you read
+in the diff, and you ask no case to assert it. In any other slice, for each case
+it adds or changes, write in `review.md` the code of this diff, outside the
+tests, that turns it from red to green. A case with no such code, because its test
 builds the behaviour it asserts or a later slice owns that behaviour,
 departs from the plan: a blocking finding. A fake of another part is fine.
 For a negative case, check that it reaches the target check and turns green on

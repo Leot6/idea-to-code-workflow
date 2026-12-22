@@ -131,7 +131,7 @@ result() {
       else kv_get "$d/dispatch.kv" kind; case $REPLY in
         verify) a=$(grep -c '^F-[0-9]*=verified' "$d/result.kv"); b=$(grep -c '^F-[0-9]*=disputed' "$d/result.kv"); printf '%s verified, %s disputed' "$a" "$b" ;;
         review) a=$(grep -ciE '^[[:space:]]*finding\.[^=]+=[[:space:]]*blocking[[:space:]]*$' "$d/result.kv"); b=$(grep -ciE '^[[:space:]]*finding\.[^=]+=[[:space:]]*note[[:space:]]*$' "$d/result.kv"); printf '%s blocking, %s notes' "$a" "$b" ;;
-        reread) a=$(grep -ciE '^[[:space:]]*closed\.[^=]+=[[:space:]]*(fixed|refuted)[[:space:]]*$' "$d/result.kv"); b=$(grep -ciE '^[[:space:]]*closed\.[^=]+=[[:space:]]*no[[:space:]]*$' "$d/result.kv"); c=$(grep -ciE '^[[:space:]]*finding\.[^=]+=[[:space:]]*blocking[[:space:]]*$' "$d/result.kv")
+        reread) a=$(grep -ciE '^closed\.[^=[:space:]]+=[[:space:]]*(fixed|refuted)[[:space:]]*$' "$d/result.kv"); b=$(grep -ciE '^closed\.[^=[:space:]]+=[[:space:]]*no[[:space:]]*$' "$d/result.kv"); c=$(grep -ciE '^[[:space:]]*finding\.[^=]+=[[:space:]]*blocking[[:space:]]*$' "$d/result.kv")
                 printf '%s closed, %s hold, %s new' "$a" "$b" "$c" ;;
         execution) kv_get "$d/result.kv" gaps; printf 'gaps %s' "$REPLY" ;;
         *) printf done ;;

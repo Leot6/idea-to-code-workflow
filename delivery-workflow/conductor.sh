@@ -149,11 +149,12 @@ redo() {
   for d in "$D"/sessions/*/; do [ -d "$d" ] || continue; end_ses "${d%/}"; done   # nothing writes into the checkout while it is set back
   clean "$TOPIC" "$CO" || park checkout_failed "the topic checkout holds changes or files no gate made; setting the slices from $from aside would lose them"
   # the branch as it was and the ref that keeps it, chosen once and written into the request: a conductor stopped on the way finds both
-  [ -n "$(hdr "$D/redo" ref)" ] || { { printf 'head: %s\nref: refs/set-aside/%s/%s.%s\n' "$(git -C "$CO" rev-parse HEAD)" "${KV[branch]}" "$(date +%s)" "$(rows_of redo | grep -c .)"
-    cat "$D/redo"; } > "$D/redo.new" && mv -f "$D/redo.new" "$D/redo"; } || exit 30
   head=$(hdr "$D/redo" head); ref=$(hdr "$D/redo" ref)
-  [ -n "$tip" ] && git -C "$CO" merge-base --is-ancestor "$tip" "$head" 2>/dev/null \
-    && git -C "$CO" update-ref "$ref" "$head" && git -C "$CO" reset -q --hard "$tip" \
+  [ -n "$tip" ] && git -C "$CO" merge-base --is-ancestor "$tip" "${head:-$(git -C "$CO" rev-parse HEAD)}" 2>/dev/null \
+    || park checkout_failed "cannot set the slices from $from aside: ${tip:-nothing} is not an ancestor of ${head:-HEAD}"
+  [ -n "$ref" ] || { { printf 'head: %s\nref: refs/set-aside/%s/%s.%s\n' "$(git -C "$CO" rev-parse HEAD)" "${KV[branch]}" "$(date +%s)" "$(rows_of redo | grep -c .)"
+    cat "$D/redo"; } > "$D/redo.new" && mv -f "$D/redo.new" "$D/redo"; head=$(hdr "$D/redo" head); ref=$(hdr "$D/redo" ref); } || exit 30
+  git -C "$CO" update-ref "$ref" "$head" && git -C "$CO" reset -q --hard "$tip" \
     || park checkout_failed "cannot set the slices from $from aside: ${tip:-nothing} is not where the slice before it ended"
   for d in $(awk -v s="$from" '$0 == s { f = 1 } f' "$TOPIC/plan/order"); do [ ! -e "$D/progress/$d.md" ] || mv "$D/progress/$d.md" "$D/progress/$d.${ref##*/}.md" || exit 30; done   # their progress goes aside with what they made
   grep -qF "kept at $ref:" "$D/notes.md" 2> /dev/null || { printf '\n## Done again from %s\n\n' "$from"; sed '1,/^$/d' "$D/redo"; printf '\nWhat was made before is kept at %s: reuse what still fits the plan.\n' "$ref"; } >> "$D/notes.md"

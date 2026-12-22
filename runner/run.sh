@@ -81,9 +81,9 @@ plain_path() { [[ $1 =~ ^[A-Za-z0-9_./@+,=:-]+$ ]] || die "a path given to a ses
 # DECL, and CLI to the first line its version command printed on stdout (or
 # stderr only when stdout is empty, so startup warnings on stderr do not
 # pollute session.kv). rc 1, with WHY set, when it has no declaration or its
-# CLI is not installed: its version command is not found. A declaration with no
-# version command is taken at its word, and a CLI missing behind it shows as a
-# session that dies at once.
+# version command exits non-zero (not found, not executable, timed out, failed).
+# A declaration with no version command is taken at its word, and a CLI missing
+# behind it shows as a session that dies at once.
 backend_ready() {
   local ver out err rc errf
   CLI=""; WHY=""

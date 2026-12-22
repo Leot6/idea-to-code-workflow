@@ -589,7 +589,7 @@ printf '#!/bin/bash\n[ "$1" != stop ] || exit 2\nexec bash "%s" "$@"\n' "$WF/run
 run bash "$CONDUCTOR" "$TP"; mv "$WF/runner/run.s2.sh" "$WF/runner/run.sh"
 is "a failed session stop parks without recording slice_done" "$RC $(kvf "$TP/delivery/park" reason) $(kinds | grep -c slice_done)" "20 session_unreadable 0"
 answered; run bash "$CONDUCTOR" "$TP"; expect "once stop succeeds on restart, the slice completes" 0
-# Item 6: changing implementer effort/model replaces a live idle session cleanly on continuation
+# changing implementer effort/model replaces a live idle session cleanly on continuation
 topic t82; implementer 'turn() { if [ "$1" = 1 ] && [ "$(basename "$DIR")" = s1-implementer-1 ]; then printf "x\n" >> a.txt; git commit -q -am "part 1"; printf "which?\n" > "$DIR/question.md"; result status=blocked; else printf "y\n" >> a.txt; git commit -q -am "part 2"; result status=done; fi; end_turn; }'
 run bash "$CONDUCTOR" "$TP"; expect "implementer parks blocked with its session idle" 20
 subst 's/^implementer\.effort=.*/implementer.effort=xhigh/' "$TP/topic.kv" "$TP/delivery/topic.kv"
@@ -599,11 +599,14 @@ is "config change ends the old idle session and finishes in a fresh session with
   "$RC $(session_dirs s1 implementer) $(kvf "$TP/delivery/sessions/s1-implementer-1/session.kv" state) $(kvf "$TP/delivery/sessions/s1-implementer-2/session.kv" effort)" "0 2 ended xhigh"
 topic t83; printf 's1\ns2\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s2.md"
 implementer 'turn() { printf "x\n" >> a.txt; git commit -q -am "work"; [ "$(basename "$DIR")" != s2-implementer-1 ] || { printf "q\n" > "$DIR/question.md"; result status=blocked; end_turn; return; }; result status=done; end_turn; }'
-run bash "$CONDUCTOR" "$TP"; git -C "$CO" checkout -q --orphan rewritten && git -C "$CO" commit -q -m "rewritten" && git -C "$CO" branch -f t83 HEAD && git -C "$CO" checkout -q t83; RW=$(git -C "$CO" rev-parse HEAD)
+run bash "$CONDUCTOR" "$TP"; GOOD83=$(git -C "$CO" rev-parse HEAD)
+git -C "$CO" checkout -q --orphan rewritten && git -C "$CO" commit -q -m "rewritten" && git -C "$CO" branch -f t83 HEAD && git -C "$CO" checkout -q t83; RW=$(git -C "$CO" rev-parse HEAD)
 run bash "$LAUNCH" redo "$TP" --from s2 --text "retry"; rc_lr=$RC
 printf 'from: s2\n\nretry\n' > "$TP/delivery/redo"; run bash "$CONDUCTOR" "$TP"
-is "redo refuses when the prior slice's recorded tip is no longer an ancestor of HEAD" \
+is "redo refuses without stamping redo state when prior tip is not an ancestor of HEAD" \
   "$rc_lr $RC $(kvf "$TP/delivery/park" reason) $(git -C "$CO" rev-parse HEAD)" "1 20 checkout_failed $RW"
+git -C "$CO" reset -q --hard "$GOOD83"; answered; run bash "$CONDUCTOR" "$TP"
+is "and succeeds once the branch is restored" "$RC $(kinds | grep -c 'redo')" "0 1"
 
 fi; section_end
 if section align; then
@@ -973,20 +976,19 @@ until_status AWAITING_APPROVAL 60
 is "launch preserves CLAUDE_CONFIG_DIR in a plain shell while still clearing runtime vars" \
   "$RC $(cat "$TP/delivery/env" 2>/dev/null)" "0 $T/user-claude|unset"
 if bash -c '. "$1/runner/lib/platform.sh"; plat_user_systemd' _ "$ROOT"; then
-  blocked() { NO_CHECKOUT=1 topic "$1"; signed; implementer 'turn() { printf "which?\n" > "$DIR/question.md"; result status=blocked; end_turn; }'; }
-  blocked l21; run bash "$LAUNCH" launch "$TP" --in-place; until_status PARKED 60
-  sup=$(kvf "$TP/delivery/supervisor" pid); cg=$(cgroup_of "$sup"); mine=$(cgroup_of $$)
-  run bash "$LAUNCH" stop "$TP"
-  is "with Linux user systemd, launch detaches supervise.sh into its own transient .scope and stop still ends it" \
+  scope_case() {
+    local id=$1; shift; NO_CHECKOUT=1 topic "$id"; signed
+    implementer 'turn() { printf "which?\n" > "$DIR/question.md"; result status=blocked; end_turn; }'
+    run env "$@" bash "$LAUNCH" launch "$TP" --in-place; until_status PARKED 60
+    sup=$(kvf "$TP/delivery/supervisor" pid); cg=$(cgroup_of "$sup"); run bash "$LAUNCH" stop "$TP"
+  }
+  mine=$(cgroup_of $$)
+  scope_case l21; is "with Linux user systemd, launch detaches supervise.sh into its own transient .scope and stop still ends it" \
     "$RC $([[ $cg == *.scope ]] && echo scope) $([ "$cg" != "$mine" ] && echo detached) $(sup_gone "$sup" && echo stopped)" "0 scope detached stopped"
-  blocked l22; run env -u XDG_RUNTIME_DIR bash "$LAUNCH" launch "$TP" --in-place; until_status PARKED 60
-  sup=$(kvf "$TP/delivery/supervisor" pid); cg=$(cgroup_of "$sup"); run bash "$LAUNCH" stop "$TP"
-  is "without XDG_RUNTIME_DIR, launch falls back to nohup in the caller's cgroup and stop still ends it" \
+  scope_case l22 -u XDG_RUNTIME_DIR; is "without XDG_RUNTIME_DIR, launch falls back to nohup in the caller's cgroup and stop still ends it" \
     "$RC $([ "$cg" = "$mine" ] && echo same) $(sup_gone "$sup" && echo stopped)" "0 same stopped"
   mkdir -p "$T/bad-sd"; printf '#!/bin/sh\nexit 1\n' > "$T/bad-sd/systemd-run"; chmod +x "$T/bad-sd/systemd-run"
-  blocked l23; run env PATH="$T/bad-sd:$PATH" bash "$LAUNCH" launch "$TP" --in-place; until_status PARKED 60
-  sup=$(kvf "$TP/delivery/supervisor" pid); cg=$(cgroup_of "$sup"); run bash "$LAUNCH" stop "$TP"
-  is "when systemd-run is refused, launch falls back cleanly to nohup and stop still ends it" \
+  scope_case l23 PATH="$T/bad-sd:$PATH"; is "when systemd-run is refused, launch falls back cleanly to nohup and stop still ends it" \
     "$RC $([ "$cg" = "$mine" ] && echo same) $(sup_gone "$sup" && echo stopped)" "0 same stopped"
 else
   ok "(SKIP: user systemd is not available on this host; supervisor scope detachment not asserted)"
@@ -1069,7 +1071,7 @@ run bash "$LAUNCH" amend "$TP" --text "change the plan"; expect "a pending amend
 is "which also withdraws the old approval" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
 run bash "$LAUNCH" land "$TP"; expect "land refuses while an amendment is pending" 1
 
-# Item 1: startup confirmation, safe rollback on pre-conductor failure, and PID-reuse safety
+# startup confirmation, safe rollback on pre-conductor failure, and PID-reuse safety
 mkdir -p "$T/bad-nohup"; printf '#!/bin/sh\necho "nohup-refused" >&2\nexit 71\n' > "$T/bad-nohup/nohup"; chmod +x "$T/bad-nohup/nohup"
 NO_CHECKOUT=1 topic l24; signed
 printf 'reason=gates_red_at_start\nslice=-\nstep=start\nt=1\nid=1.1\nnotified=1\nresolved=0\ndetail=red\n' > "$TP/delivery/park"
@@ -1091,12 +1093,16 @@ run env -u XDG_RUNTIME_DIR PATH="$T/bad-nohup:$PATH" bash "$LAUNCH" rule "$TP" -
 expect "approval refusal reports startup failure while keeping the owner's ruling" 1 "recorded, but the supervisor"
 is "the owner's ruling is preserved" "$(ls "$TP/delivery/rulings"/land.*.md 2>/dev/null | grep -c .)" "1"
 
-# Item 6: read-only status --roles preview (effort, per-slice same-model warning, running vs next launch)
+# read-only status --roles preview (effort, per-slice same-model warning, running vs next launch, live session diff)
 NO_CHECKOUT=1 topic l26; signed
 printf 'slice.s1.implementer.effort=xhigh\nslice.s1.implementer.model=%s\n' "$(kvf "$TP/topic.kv" reviewer.model)" >> "$TP/topic.kv"
+st26=$(bash -c '. "$1/runner/lib/platform.sh"; plat_starttime "$2"' _ "$ROOT" $$); mkdir -p "$TP/delivery/sessions/s1-implementer-1"
+printf 'state=idle\nrole=implementer\nbackend=fake\nmodel=old\neffort=high\npane_pid=%s\npane_start=%s\nserver_pid=%s\nserver_start=%s\n' "$$" "$st26" "$$" "$st26" > "$TP/delivery/sessions/s1-implementer-1/session.kv"
 run bash "$LAUNCH" status "$TP" --roles
-is "status --roles shows effort, slice override, per-slice same-model warning, and running vs next diff" \
-  "$RC $(grep -c 'xhigh' <<< "$OUT") $(grep -c 'slice s1: reviewer shares' <<< "$OUT") $(grep -c 'next launch differs' <<< "$OUT")" "0 1 1 1"
+is "status --roles shows effort, slice override, per-slice same-model warning, running vs next diff, and live mismatch" \
+  "$RC $(grep -c 'xhigh' <<< "$OUT") $(grep -c 'slice s1: reviewer shares' <<< "$OUT") $(grep -c 'next launch differs' <<< "$OUT") $(grep -c 'replaced on next step' <<< "$OUT")" "0 2 1 1 1"
+rm -f "$TP/delivery/topic.kv"; run bash "$LAUNCH" status "$TP" --land
+is "status --land before first launch reports not waiting without missing-file noise" "$RC $(grep -c 'not waiting for approval' <<< "$OUT") $(grep -c 'No such file' <<< "$OUT")" "0 1 0"
 run bash "$LAUNCH" rule "$TP" --text; r1=$RC; o1=$OUT; run bash "$LAUNCH" amend "$TP" --file; r2=$RC; o2=$OUT; run bash "$LAUNCH" redo "$TP" --from; r3=$RC; o3=$OUT
 is "missing option values exit 2 with usage instead of unbound variable" "$r1 $r2 $r3 $(grep -c 'unbound variable' <<< "$o1$o2$o3")" "2 2 2 0"
 
@@ -1273,7 +1279,8 @@ pk land_refused; frame; is "a park after the approval is the park" "$(state_is)"
 rm "$TP/delivery/park"; : > "$TP/delivery/approved"; frame; is "approved, with nothing to land it, it stands between steps" "$(state_is)" BETWEEN_STEPS
 driven; led 60 landed - "target=$C2"; frame; is "landed, it is landed while its supervisor still cleans up" "$(state_is)" LANDED
 mtopic g; led 50 final_gate - result=red; led 40 final_gate - result=repaired; led 30 final_gate - result=green; led 25 await_approval -; m=$(bash "$LAUNCH" status "$TP" --land 2> /dev/null | grep -c 'after one repair')
-led 20 adopt -; led 15 final_gate - result=green; led 10 await_approval -; m+=$(bash "$LAUNCH" status "$TP" --land 2> /dev/null | grep -c 'after one repair')
+led 20 adopt -; run bash "$LAUNCH" status "$TP" --land; is "status --land hides a stale approval after adopt in the same generation" "$RC $(grep -c 'not waiting for approval' <<< "$OUT")" "0 1"
+led 15 final_gate - result=green; led 10 await_approval -; m+=$(bash "$LAUNCH" status "$TP" --land 2> /dev/null | grep -c 'after one repair')
 mtopic v; led 50 final_gate - result=red; led 40 final_gate - result=repaired; led 30 redo s1; led 20 final_gate - result=green; led 10 await_approval -; m+=$(bash "$LAUNCH" status "$TP" --land 2> /dev/null | grep -c 'after one repair')
 is "the approval report says the final gates were repaired of the green the repair led to, not of a later one, nor of one once slices are done again" "$m" "100"
 mtopic n; led 10 await_approval -; mkdir -p "$TP/delivery/rulings"; for i in 10 2; do printf 'park: 1.%s\nscope: slice\n\nruling %s\n' "$i" "$i" > "$TP/delivery/rulings/s1.$i.md"; done

@@ -234,7 +234,7 @@ closed_by() {
   about_set "$1" "$2"; ses_of reread "$1"
   for d in "${SES[@]}"; do
     reads_still "$d" "${ABOUT[@]}" || continue
-    kv_get "$d/result.kv" "closed.$2"; v=${REPLY,,}
+    kv_get "$d/result.kv" "closed.$2"; trimv REPLY; v=${REPLY,,}
     case $v in
       ''|fixed|refuted) ;;                         # '': this re-read did not judge it
       *) HOW=""; return 1 ;;

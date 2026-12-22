@@ -414,7 +414,7 @@ start_env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID CLAU
 is "in a plain shell without Claude session markers, CLAUDE_CONFIG_DIR stays while runtime vars are still cleared" \
   "$RC $(tail -1 <<< "$OUT") $(cat "$D/env")" "0 done $T/user-claude|unset"
 kill_sock "${SOCK}b"
-# Item 4: reusing an existing dirty tmux server still isolates each new pane by caller intent
+# reusing an existing dirty tmux server still isolates each new pane by caller intent
 conf tmux_socket="${SOCK}f"
 env CLAUDECODE=1 CLAUDE_CONFIG_DIR="$T/dirty-claude" CLAUDE_AGENT_SDK_VERSION=0.1 CODEX_INTERNAL_ORIGINATOR_OVERRIDE=host \
   tmux -L "${SOCK}f" new-session -d -s keeper 'sleep 60'
@@ -690,7 +690,7 @@ scenario 'turn() { working 30; }'
 bg_start; until_true 10 test -e "$D/pane.log"
 run "$R" stop "$D"; until_true 10 finished
 is "a running step stopped: its runner reports it failed dead and gives its slot back" "$(tail -1 "$D.log") $(ls "$STATE/slots/fake" | wc -l | tr -d ' ')" "failed dead 0"
-# B9: a failed step whose live pane cannot be killed refuses before releasing its slot
+# a failed step whose live pane cannot be killed refuses before releasing its slot
 conf parallel.fake=1
 scenario 'turn() { end_turn; }'
 real_tmux=$(command -v tmux)

@@ -1,9 +1,10 @@
 # Repair the final gates
 
 Every slice is done and reviewed, but a final gate was red on the topic's last
-commit, `{BASE}`, in a temporary checkout of that commit alone; its log is
-`{LOG}`. In `{CHECKOUT}`, with `{PLAN}/context.md`, `{PLAN}/invariants.md`, the
-rules file, {RULES}, and the owner's rulings, {RULINGS}, fix the cause in new
+commit, `{BASE}`, in a temporary checkout of that commit alone; its log is `{LOG}`. In `{CHECKOUT}`, with
+`{PLAN}/context.md`, `{PLAN}/invariants.md`, any frozen file under `{PLAN}` they
+cite by path, the rules file, {RULES}, and the owner's rulings, {RULINGS}, fix
+the cause in new
 commits on top, each green on the slice gates (`{GATE}`), its subject saying
 what it fixes and naming no slice: the code made right, never a gate or a test
 weakened. A cause outside `{CHECKOUT}`, such as a service the gate needs,

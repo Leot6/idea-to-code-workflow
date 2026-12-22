@@ -18,6 +18,10 @@ case $row in *"$HASH"*) ;; *) die "decision $2 does not carry the hash of the pl
 out=$(bash "$HERE/converge_check.sh" "$TOPIC" 2>&1); rc=$?
 if [ "$rc" -ne 0 ]; then printf '%s\n' "$out"; [ "$rc" -eq 1 ] && exit 1; exit 2; fi
 
+amendment
+printf 'hash=%s\nlenses=%s\nsince=%s\ndone=%s\n' "$HASH" "$([ -n "$AMEND" ] && echo diff || echo 'meta red arch')" "${SINCE:-0}" "$DONE" \
+  > "$TOPIC/planning/converged.kv.tmp.$$" && mv "$TOPIC/planning/converged.kv.tmp.$$" "$TOPIC/planning/converged.kv" \
+  || die "cannot write $TOPIC/planning/converged.kv"
 C="$TOPIC/planning/converged"; rm -rf "$C.tmp" && cp -R "$TOPIC/plan" "$C.tmp" && rm -rf "$C" && mv "$C.tmp" "$C" || die "cannot keep a copy of the plan that converged in $C"
 {
   echo "hash: $HASH"

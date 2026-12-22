@@ -20,7 +20,7 @@ For each slice you have the planning-time evidence below. Later implementers
 may also have notes and rulings and work in an evolving checkout; this read
 deliberately happens before those exist:
 - the slice, `{PLAN}/slices/<id>.md`
-- `{PLAN}/context.md` and `{PLAN}/invariants.md`
+- `{PLAN}/context.md`, `{PLAN}/invariants.md`, and any frozen file under `{PLAN}` that they or the slice cite by path
 - the project's rules file: {RULES}
 - the project's gates:
 {GATES}

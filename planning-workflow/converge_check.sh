@@ -124,11 +124,13 @@ structure_reading() {
 # lens answers for differs between that copy and the plan
 owned_header() { header "$1" 2>/dev/null | sed -E 's/^(commit:[[:space:]]*)[0-9]+/\1/'; }   # <slice file>: its header but the estimates, which the structure reading checks
 owned_changed() {
-  local old=$2 new="$TOPIC/plan" f
+  local old=$2 new="$TOPIC/plan" f h1 h2
   case $1 in
     meta) ! cmp -s "$old/context.md" "$new/context.md" ;;
     arch)
-      cmp -s "$old/invariants.md" "$new/invariants.md" && cmp -s "$old/order" "$new/order" || return 0
+      h1=$(plan_hash "$old" '^\./(context\.md$|pins$|anchors$|slices/)' 2>/dev/null) \
+        && h2=$(plan_hash "$new" '^\./(context\.md$|pins$|anchors$|slices/)' 2>/dev/null) \
+        && [ "$h1" = "$h2" ] || return 0
       for f in "$new"/slices/*.md; do
         [ -e "$f" ] || continue
         [ "$(owned_header "$f")" = "$(owned_header "$old/slices/$(basename "$f")")" ] || return 0
@@ -172,11 +174,11 @@ review_reading() {
 
 executable_reading() {
   local id d n
-  READING=executable; N=0; walks_init
+  READING=executable; N=0; UNREAD=0; walks_init
   while IFS= read -r id || [ -n "$id" ]; do
     [ -n "$id" ] || continue
     case " $DONE " in *" $id "*) continue ;; esac
-    d=$(verdict "$id"); [ -n "$d" ] || { open "slice $id has no execution read of its present inputs"; continue; }
+    d=$(verdict "$id"); [ -n "$d" ] || { UNREAD=$((UNREAD + 1)); open "slice $id has no execution read of its present inputs"; continue; }
     n=$(open_gaps "$id" "$d" | grep -c .)
     [ "$n" -eq 0 ] || { N=$((N + n)); echo "$PROG: executable: slice $id: $n gap(s) at its present inputs"; }
   done < "$TOPIC/plan/order"
@@ -202,7 +204,7 @@ instances() {
 }
 
 report() {
-  local i lens id state d why how
+  local i lens id state d why how a
   echo "plan $HASH"
   [ ! -f "$TOPIC/plan/pins" ] || rows_good "$TOPIC/plan/pins" 3 | awk -F'\t' '{ print "pin " $1 " " $3 }'
   echo; echo "signed decisions"
@@ -213,7 +215,7 @@ report() {
     if [ -n "$d" ]; then echo "  $lens: read to the end ($(basename "$d"))"; else echo "  $lens: NO RESULT"; fi
   done
   walks_init
-  while IFS= read -r id; do
+  while IFS= read -r id || [ -n "$id" ]; do
     [ -n "$id" ] || continue
     case " $DONE " in *" $id "*) echo "  execution read of slice $id: none, it was completed before the plan came back"; continue ;; esac
     d=$(verdict "$id")
@@ -225,7 +227,8 @@ report() {
     while IFS=$'\t' read -r id state d why; do
       [ -n "$id" ] && [ "$state" != note ] || continue
       how=OPEN; ! closed_by "$lens" "$id" || how=$HOW
-      echo "  $id  $how  (about: $(about_of "$lens" "$id" | sed 's/ $//; s/^$/the whole plan/'))"; instances "$lens" "$id"
+      a=$(about_of "$lens" "$id"); a=${a% }
+      echo "  $id  $how  (about: ${a:-the whole plan})"; instances "$lens" "$id"
     done < <(merged "$lens")
   done
   echo; echo "notes (titles only)"
@@ -236,7 +239,7 @@ report() {
     done < <(merged "$lens")
   done
   echo; echo "left open on purpose, each with the default the implementer follows: strike what you do not accept"
-  while IFS= read -r id; do
+  while IFS= read -r id || [ -n "$id" ]; do
     [ -z "$id" ] || known_open "$TOPIC/plan/slices/$id.md" | sed -n '/^## /d; /[^[:space:]]/s/^/  '"$id"': /p'
   done < "$TOPIC/plan/order"
 }
@@ -251,16 +254,37 @@ kv_load "$TOPIC/topic.kv"
 HASH=$(plan_hash "$TOPIC/plan") || die "cannot hash $TOPIC/plan"
 amendment
 [ -z "$AMEND" ] || LENSES=diff                    # its one reviewer reads the difference
-if [ "${2:-}" = report ]; then records_init; report; exit 0; fi
+if [ "${2:-}" = report ]; then
+  if [ -z "$AMEND" ] && { hdr_get "$TOPIC/plan.converged" hash; [ "$REPLY" = "$HASH" ]; }; then
+    if [ -f "$TOPIC/planning/converged.kv" ] && [ "$(kvf "$TOPIC/planning/converged.kv" hash)" = "$HASH" ]; then
+      LENSES=$(kvf "$TOPIC/planning/converged.kv" lenses)
+      SINCE=$(kvf "$TOPIC/planning/converged.kv" since); SINCE=${SINCE:-0}
+      DONE=$(kvf "$TOPIC/planning/converged.kv" done)
+      records_init
+    else
+      records_init
+      td=0; to=0
+      for i in "${!S_DIR[@]}"; do
+        [ "${S_KIND[i]}" = review ] || continue
+        if [ "${S_LENS[i]}" = diff ]; then [ "${S_T[i]}" -le "$td" ] || td=${S_T[i]}
+        else [ "${S_T[i]}" -le "$to" ] || to=${S_T[i]}; fi
+      done
+      [ "$td" -le "$to" ] || die "this plan converged an amendment under an older version without planning/converged.kv; cannot reconstruct its review scope"
+    fi
+  else
+    records_init
+  fi
+  report; exit 0
+fi
 # signed, and not handed back since: it reads as it was signed, not against
 # the reviews of a plan it amended
 if [ -z "$AMEND" ] && { hdr_get "$TOPIC/plan.converged" hash; [ "$REPLY" = "$HASH" ]; }; then
-  printf 'facts=0\ndecisions=0\nstructure=0\nreview=0\nexecutable=0\n'
+  printf 'facts=0\ndecisions=0\nstructure=0\nreview=0\nexecutable=0\nunread=0\n'
   hdr_get "$TOPIC/plan.converged" signed; echo "$PROG: plan $HASH converged: $REPLY"; exit 0
 fi
 records_init
 facts_reading; decisions_reading; structure_reading; review_reading; executable_reading
-printf 'facts=%s\ndecisions=%s\nstructure=%s\nreview=%s\nexecutable=%s\n' "$FACTS" "$DECISIONS" "$STRUCTURE" "$REVIEW" "$EXECUTABLE"
+printf 'facts=%s\ndecisions=%s\nstructure=%s\nreview=%s\nexecutable=%s\nunread=%s\n' "$FACTS" "$DECISIONS" "$STRUCTURE" "$REVIEW" "$EXECUTABLE" "$UNREAD"
 echo "rounds=$(rounds)"
 if [ $((FACTS + DECISIONS + STRUCTURE + REVIEW + EXECUTABLE)) -eq 0 ]; then
   echo "$PROG: every reading is 0: plan $HASH can go to the owner"; exit 0

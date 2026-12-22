@@ -363,10 +363,24 @@ run bash "$W-tw/contract/workflow.sh" "$T/tw"; expect "run from it, it names its
 run bash "$W/contract/workflow.sh" "$T/tw"; expect "run from a newer checkout without --adopt" 0 "$W-tw"
 is "it stays where it was, and no second checkout is made" "$(git -C "$W-tw" rev-parse HEAD)$([ -e "$W-tw-tw" ] && echo ' second')" "$W1"
 run bash "$W-tw/contract/workflow.sh" "$T/tw" --adopt; expect "it cannot adopt from itself" 2 "has no other version"
+run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "an untagged commit is refused by --adopt --check" 2 "no annotated release tag"
+run bash "$W/contract/workflow.sh" "$T/tw" --adopt; expect "an untagged commit is refused by --adopt" 2 "no annotated release tag"
+git -C "$W" tag v2 "$W2"
+run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "a lightweight release tag is refused" 2 "no annotated release tag"
+git -C "$W" tag -d v2 > /dev/null
+git -C "$W" tag -a v2 --cleanup=verbatim -m '   ' "$W2"
+run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "a blank release tag message is refused" 2 "tag message is empty"
+git -C "$W" tag -d v2 > /dev/null
+git -C "$W" tag -a v2 -m "Adopt from v1." "$W2"; git -C "$W" tag -a v3 -m "Duplicate." "$W2"
+run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "duplicate release tags on one commit are refused" 2 "more than one release tag"
+git -C "$W" tag -d v3 > /dev/null
 run bash "$W/contract/workflow.sh" "$T/tw" --adopt --check; expect "a check of the adoption" 0 "$W-tw"
 is "changes nothing" "$(git -C "$W-tw" rev-parse HEAD)" "$W1"
 touch "$W-tw/stray"; run bash "$W/contract/workflow.sh" "$T/tw" --adopt; expect "a checkout holding changes is not moved" 2 "holds changes"
-rm "$W-tw/stray"; run bash "$W/contract/workflow.sh" "$T/tw" --adopt; expect "adopted from the newer checkout" 0 "$W-tw"
+rm "$W-tw/stray"
+out=$(bash "$W/contract/workflow.sh" "$T/tw" --adopt 2>"$T/adopt.err"); rc=$?
+is "adopted from the newer release prints only the checkout on stdout and release notes on stderr" \
+  "$rc|$out|$(grep -c "adopted v2 (${W2:0:12}) from untagged ${W1:0:12}" "$T/adopt.err")|$(grep -c 'Adopt from v1\.' "$T/adopt.err")" "0|$W-tw|1|1"
 is "it moves to that checkout's commit" "$(git -C "$W-tw" rev-parse HEAD)" "$W2"
 run bash "$W/contract/workflow.sh" "$T/tx"; expect "a directory in its place that is not a checkout of the workflow" 2 "is not a checkout of this workflow"
 run bash "$W/contract/workflow.sh" "$T/bad.name"; expect "a topic whose name is not an id" 2 "is not [A-Za-z0-9_-]+"
@@ -374,6 +388,10 @@ run bash "$W/contract/workflow.sh" "$T/bad.name"; expect "a topic whose name is 
 echo "lib.sh"
 printf 'kk=3\nk=first \r\nk=second\n' > "$T/kv"
 is "a key's value: of that key whole, the first, without what trails it" "$(. "$HERE/lib.sh"; kvf "$T/kv" k)" first
+git -C "$W" worktree add -q --detach "$T/idx-bad" "$W1"
+printf 'broken' > "$(git -C "$T/idx-bad" rev-parse --git-dir)/index"
+is "git_clean fails closed when git status fails" "$(. "$HERE/lib.sh"; git_clean "$T/idx-bad" && echo clean || echo bad)" bad
+git -C "$W" worktree remove --force "$T/idx-bad"
 
 echo "summary: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

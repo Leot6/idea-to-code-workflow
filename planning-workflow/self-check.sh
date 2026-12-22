@@ -464,6 +464,11 @@ fresh; ses "$TP" execution-2 execution "" "$H" gaps=0; chmod a-r "$TP/planning/s
 expect "a read whose copy of the plan cannot be read is not current, and the sound one after it still is" 0
 fresh; printf '\nOne more sentence.\n' >> "$PLAN/context.md"; replan; gate
 opens "and so does a change to what every slice rests on" "0 0 0 1 2" s1 s2
+fresh; mkdir -p "$PLAN/inputs"; printf 'tol=0.1\n' > "$PLAN/inputs/fixture.txt"; replan; gate
+opens "adding a frozen file under plan/ invalidates arch and every slice's execution read" "0 0 0 1 2" arch s1 s2
+ses "$TP" reread-arch-1 reread arch "$H2"; ses "$TP" execution-2 execution "" "$H2" gaps=0; gate; expect "re-read and re-walked, it passes" 0
+printf 'tol=0.01\n' > "$PLAN/inputs/fixture.txt"; replan; gate
+opens "editing that frozen file invalidates arch and every slice again" "0 0 0 1 2" arch s1 s2
 fresh; ses "$TP" execution-2 execution "" "$H" gaps=1; gapfiles "$TP" execution-2 1 s1 no; gate
 expect "a gap that does not block is a note" 0
 known() { printf '\n## Known open\n\n- %s: which limit comes first? Default: the file\n' "$1" >> "$PLAN/slices/s1.md"; }   # <the gap id the entry names>
@@ -484,8 +489,10 @@ ses "$TP" review-arch-2 review arch "$H" finding.arch-1=blocking; finding "$TP" 
 ses "$TP" reread-arch-1 reread arch "$H" closed.arch-1=fixed closed.arch-2=refuted
 run bash "$GATE" "$TP" report
 lines "the report names the plan, how each blocking finding was closed, what each session that raised it says it is, and the notes" \
-  "$H" "arch-1&fixed&reread-arch-1" "arch-2&refuted&reread-arch-1" "review-arch-1&s2 uses what s1 does not define" \
+  "$H" "arch-1&fixed&reread-arch-1&(about: the whole plan)" "arch-2&refuted&reread-arch-1" "review-arch-1&s2 uses what s1 does not define" \
   "review-arch-2&the change drops the guard s3 relies on" "review-red-1&a note about wording"
+printf 's1\ns2' > "$PLAN/order"; run bash "$GATE" "$TP" report
+lines "an order file without a trailing newline still lists its last slice in the report" "execution read of slice s2"
 
 fi; section_end
 if section converge; then
@@ -559,6 +566,12 @@ printf '| D-3 | brief 4 §1 | "signed, plan %s" | — | — | — | signed |\n' 
 run bash "$CONVERGE" "$TP" D-3; expect "converging an amendment" 0
 [ ! -e "$TP/plan.amend" ] && [ "$(sed -n 's/^hash: //p' "$TP/plan.converged")" = "$H2" ] && ok "removes plan.amend and records the new hash" || no "removes plan.amend and records the new hash"
 gate; expect "signed and not handed back since, the amended plan reads as it was signed" 0
+printf 'implementer.model=other\n' >> "$TP/topic.kv"
+run bash "$GATE" "$TP" report
+lines "after convergence, report keeps the amendment's diff scope and completed slices" "diff: read to the end (review-diff-2)" "slice s1&completed"
+is "and does not fall back to initial meta/red/arch lenses" "$(grep -c '  meta:' <<< "$OUT")" "0"
+rm "$TP/planning/converged.kv"; run bash "$GATE" "$TP" report
+expect "a legacy converged amendment without converged.kv is refused rather than silently switching lenses" 2 "converged.kv"
 git -C "$REVIEW" checkout -q --detach "$FIRST"          # the review checkout back on the pin the other topics hold
 
 fi; section_end
@@ -767,9 +780,14 @@ fresh; rm -rf "$TP/planning/sessions/verify-1"; frame
 is "facts nobody verified are the author's turn" "$(state_is)" AUTHORS_TURN
 ses "$TP" verify-2 verify "" "$H"; rm "$TP/planning/sessions/verify-2/outcome.kv"; live verify-2 running; frame
 is "while a verifier works, it is at work" "$(state_is)" RUNNING
-printf '%s\n' '| D-2 | brief 2 §1 | "?" | — | — | — | proposed |' >> "$TP/planning/decisions.md"; frame
+printf '%s\n' '| D-2 | brief 2 §1 | "?" | — | — | — | proposed |' >> "$TP/planning/decisions.md"
+mkdir -p "$TP/planning/briefs"; printf '# Brief 2 — choice\n' > "$TP/planning/briefs/02.md"; printf '# Overview\n' > "$TP/planning/briefs/zz-overview.md"
+perl -e 'utime(time + 5, time + 5, $ARGV[0])' "$TP/planning/briefs/zz-overview.md"; frame
 is "but what waits for the owner comes first" "$(state_is) $(reason_is)" "NEEDS_OWNER brief"
-edit "$TP/planning/decisions.md" '/^| D-2 /d'
+is "matching the brief by heading rather than newest file mtime" "$(grep -c 'briefs/02.md' <<< "$OUT") $(grep -c 'zz-overview.md' <<< "$OUT")" "1 0"
+edit "$TP/planning/decisions.md" '/^| D-2 /s/brief 2/brief 99/'; frame
+is "an unmatched brief links decisions.md alone" "$(grep -c 'planning/briefs/' <<< "$OUT") $(grep -c 'planning/decisions.md' <<< "$OUT")" "0 1"
+edit "$TP/planning/decisions.md" '/^| D-2 /d'; rm -rf "$TP/planning/briefs"
 fits "$OUT" && ok "every line keeps to 74 columns, but the command that attaches to a session" || no "every line keeps to 74 columns, but the command that attaches to a session"
 is "which is whole" "$(grep -c "attach -r -t '=topic-x-verify-2'" <<< "$OUT")" 1
 echo $(( ( $(/bin/date +%s) / 60 + 1) * 60 + 10 - $(/bin/date +%s) )) > "$T/clock"; NOWP=$(( $(/bin/date +%s) + $(cat "$T/clock") ))
@@ -795,6 +813,17 @@ is "a fact two verifiers dispute is the author's to narrow, withdraw or make a f
 fresh; edit "$PLAN/context.md" 's/configurable/configurable at start/'; replan; ses "$TP" execution-2 execution "" "$H2" gaps=1; gapfiles "$TP" execution-2 1
 edit "$PLAN/context.md" 's/at start/at its start/'; replan; ses "$TP" execution-3 execution "" "$H2" gaps=1; gapfiles "$TP" execution-3 1; frame
 is "two closing rounds that leave it open go to the owner" "$(state_is) $(reason_is)" "NEEDS_OWNER closing"
+edit "$PLAN/context.md" 's/at its start/at start now/'; replan; ses "$TP" execution-4 execution "" "$H2" gaps=1; gapfiles "$TP" execution-4 1; frame
+is "a third closing round drops the fixed 'of 2' denominator" "$(grep -c 'round 3 (past 2)' <<< "$OUT") $(grep -c '3 closing rounds' <<< "$OUT")" "1 1"
+fresh; edit "$PLAN/slices/s1.md" 's/change limit()/change limit() now/'; replan; ses "$TP" execution-2 execution "" "$H2" gaps=0
+edit "$PLAN/slices/s1.md" 's/now/again/'; replan; ses "$TP" execution-3 execution "" "$H2" gaps=0
+edit "$PLAN/slices/s1.md" 's/again/once more/'; replan; frame
+is "unread slices alone after two rounds stay the author's turn and show unread" "$(state_is) $(grep -c '2 slice(s) unread' <<< "$OUT")" "AUTHORS_TURN 1"
+fresh; ses "$TP" review-meta-2 review meta "$H"; printf 'status=done\nfinding.meta-1 = Blocking\n' > "$TP/planning/sessions/review-meta-2/result.kv"
+ses "$TP" reread-meta-1 reread meta "$H"; printf 'status=done\nclosed.meta-1 = Fixed\n' > "$TP/planning/sessions/reread-meta-1/result.kv"; frame
+is "recent session counts match gate trimming and case rules" "$(grep -c 'review-meta-2.*1 blocking, 0 notes' <<< "$OUT") $(grep -c 'reread-meta-1.*1 closed, 0 hold, 0 new' <<< "$OUT")" "1 1"
+fresh; edit "$PLAN/context.md" 's/configurable/configurable at start/'; replan; ses "$TP" execution-2 execution "" "$H2" gaps=1; gapfiles "$TP" execution-2 1
+edit "$PLAN/context.md" 's/at start/at its start/'; replan; ses "$TP" execution-3 execution "" "$H2" gaps=1; gapfiles "$TP" execution-3 1
 ses "$TP" verify-2 verify "" "$H2"; rm "$TP/planning/sessions/verify-2/outcome.kv"; live verify-2 running; frame
 is "unless a third round is at work" "$(state_is)" RUNNING
 fresh; ses "$TP" execution-2 execution "" "$H" gaps=1; gapfiles "$TP" execution-2 1; frame

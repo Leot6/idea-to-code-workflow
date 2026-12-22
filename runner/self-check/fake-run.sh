@@ -16,11 +16,11 @@ declare -A A=(); while [ $# -gt 1 ]; do A[${1#--}]=$2; shift 2; done
 kv() { local l; while IFS= read -r l || [ -n "$l" ]; do [ "${l%%=*}" != "$2" ] || { printf '%s\n' "${l#*=}"; return 0; }; done < "$1"; } 2> /dev/null   # <file> <key>: its first value
 decl() { local f="${XDG_CONFIG_HOME:-$HOME/.config}/workflows/backends/$1.kv"; [ -f "$f" ] || f="$HERE/backends/$1.kv"; echo "$f"; }
 load() { # the session's record, each key's first value
-  local l k; local -A got=(); state="" step="" turns="" role="" backend="" model="" cwd="" player=""
-  while IFS= read -r l || [ -n "$l" ]; do k=${l%%=*}; case $k in state|step|turns|role|backend|model|cwd|player) [ -n "${got[$k]:-}" ] || { got[$k]=1; printf -v "$k" '%s' "${l#*=}"; } ;; esac; done < "$dir/session.kv"
+  local l k; local -A got=(); state="" step="" turns="" role="" backend="" model="" effort="" cwd="" player=""
+  while IFS= read -r l || [ -n "$l" ]; do k=${l%%=*}; case $k in state|step|turns|role|backend|model|effort|cwd|player) [ -n "${got[$k]:-}" ] || { got[$k]=1; printf -v "$k" '%s' "${l#*=}"; } ;; esac; done < "$dir/session.kv"
 } 2> /dev/null
 whole() { cat > "$1.tmp.$$" && mv "$1.tmp.$$" "$1" || { echo "run: cannot write $1" >&2; exit 2; }; }   # <file>: what is read in, put in place at once, as run.sh writes its records
-record() { printf 'state=%s\nstep=%s\nturns=%s\nrole=%s\nbackend=%s\nmodel=%s\ncwd=%s\nname=%s\nplayer=%s\n' "$1" "$step" "$turns" "$role" "$backend" "$model" "$cwd" "$(basename "$dir")" "$$" | whole "$dir/session.kv" || exit 2; }
+record() { printf 'state=%s\nstep=%s\nturns=%s\nrole=%s\nbackend=%s\nmodel=%s\neffort=%s\ncwd=%s\nname=%s\nplayer=%s\n' "$1" "$step" "$turns" "$role" "$backend" "$model" "$effort" "$cwd" "$(basename "$dir")" "$$" | whole "$dir/session.kv" || exit 2; }
 give() { # <step> <input file>: the step's input, with the runner's turn-end constraint
   cp "$2" "$dir/input.$1.md" || exit 2
   { echo; cat "$HERE/turn-end.md"; } >> "$dir/input.$1.md" || exit 2
@@ -49,7 +49,7 @@ play() { # <line>: the scenario's next turn, in its own process; then the step's
 case $CMD in
   start)
     [ ! -e "$dir/session.kv" ] || { echo "run: start: $dir already holds a session" >&2; exit 2; }
-    mkdir -p "$dir"; role=${A[role]}; backend=${A[backend]}; model=${A[model]}; cwd=${A[cwd]}; step=1; turns=0
+    mkdir -p "$dir"; role=${A[role]}; backend=${A[backend]}; model=${A[model]}; effort=${A[effort]:-}; cwd=${A[cwd]}; step=1; turns=0
     give 1 "${A[input]}"; record starting; play "Read and execute $dir/input.1.md" ;;
   continue)
     load; [ "$state" = idle ] || { echo "run: continue: the session is $state" >&2; exit 2; }

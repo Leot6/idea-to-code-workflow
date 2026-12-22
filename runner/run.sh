@@ -89,13 +89,18 @@ backend_ready() {
   CLI=""; WHY=""
   DECL=$(backend_decl "$1") || { WHY="no declaration for backend $1"; return 1; }
   ver=$(decl_get "$DECL" cmd.version 2>/dev/null) || return 0
+  [ -n "$ver" ] || return 0
   errf=$(mktemp "${TMPDIR:-/tmp}/runner-ver.XXXXXX" 2>/dev/null) || { WHY="cannot create temporary file to check $1"; return 1; }
-  out=$(timeout 10 sh -c "$ver" < /dev/null 2> "$errf"); rc=$?
+  out=$(plat_clean_host_env; exec timeout 10 sh -c "$ver" < /dev/null 2> "$errf"); rc=$?
   err=$(cat "$errf"); rm -f "$errf"
-  if [ "$rc" -eq 127 ]; then
-    [ -n "$err" ] || err=$out
-    WHY="the $1 CLI is not installed: $ver: $(printf '%s\n' "$err" | tail -1)"; return 1
-  fi
+  case $rc in
+    0) ;;
+    127) [ -n "$err" ] || err=$out
+         WHY="the $1 CLI is not installed: $ver: $(printf '%s\n' "$err" | tail -1)"; return 1 ;;
+    124) WHY="the $1 version check timed out (exit 124)"; return 1 ;;
+    126) WHY="the $1 CLI could not be executed (exit 126)"; return 1 ;;
+    *)   WHY="the $1 version check failed (exit $rc)"; return 1 ;;
+  esac
   CLI=$(awk 'NF { print; exit }' <<< "$out")
   [ -n "$CLI" ] || CLI=$(awk 'NF { print; exit }' <<< "$err")
   return 0
@@ -108,10 +113,8 @@ copy_input() {
   { echo; cat "$RUNNER_ROOT/turn-end.md"; } >> "$2" || die "cannot write $2"
 }
 
-# finish <dir>: after wait_step. A failed step's session is ended here: left
-# alone it would go on working in the checkout while a fresh one starts.
+# finish <dir>: after wait_step.
 finish() {
-  if [ "${S[state]}" = ended ]; then ses_end "${S[socket]:-}" "${S[name]}" "$1" 2>/dev/null; fi
   echo "$OUTCOME"
   [ "$OUTCOME" = "done" ]
 }

@@ -47,14 +47,23 @@ save_screen() { # <dir> -> the file it wrote, the screen of the session holding 
 }
 
 # outcome <dir> <status> [<reason>]: write outcome.kv, give the slot back.
+# A failed step's live pane is ended first: releasing the slot or reporting
+# failure while it still runs would let a fresh session write beside it.
 outcome() {
-  local dir=$1 status=$2 reason=${3:-} f="$1/outcome.kv.tmp.$$"
+  local dir=$1 status=$2 reason=${3:-} f="$1/outcome.kv.tmp.$$" screen=""
+  if [ "$status" != "done" ]; then
+    screen=$(save_screen "$dir")
+    if [ "$status" = "failed" ] && [ -n "${S[pane_pid]:-}" ] && alive; then
+      ses_end "${S[socket]:-}" "${S[name]}" "$dir" 2>/dev/null || ! alive \
+        || die "failed step: could not end ${S[name]}; its slot stays held"
+    fi
+  fi
   {
     echo "step=${S[step]}"; echo "status=$status"
     [ -z "$reason" ] || echo "reason=$reason"
     if [ "$status" = "done" ]; then echo "result_fp=$(git hash-object --no-filters -- "$dir/result.kv")"
     else
-      echo "screen=$(save_screen "$dir")"
+      echo "screen=$screen"
       # the build the session runs on, beside the one its declaration was measured on
       [ -z "${S[cli]:-}" ] || echo "cli=${S[cli]}"
       decl_get "$DECL" measured 2>/dev/null | sed 's/^/measured=/'

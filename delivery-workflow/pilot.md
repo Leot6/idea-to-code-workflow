@@ -95,7 +95,9 @@ has parked, `redo --from <slice> --text "<his words>"`, then `launch`.
 ## Never
 
 - type into an agent's pane, or tell an agent anything but through a ruling;
-- edit the plan, `topic.kv`, the product repository or the workflow;
+- edit the plan, the product repository or the workflow; or edit `topic.kv` on
+  your own (applying an exact `topic.kv` diff the owner explicitly approved line
+  by line is allowed, and does not itself authorize `launch` or `land`);
 - run `land`, `rule --accept`, `amend`, `redo`, or `rule` against a waiting
   approval, but on the owner's own words;
 - push;

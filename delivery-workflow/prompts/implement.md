@@ -6,7 +6,8 @@ whole before you change anything:
 - the slice, `{PLAN}/slices/{SLICE}.md`: what to change, why, and the
   self-check that locks it;
 - `{PLAN}/context.md` and `{PLAN}/invariants.md`: the need and the guarantees
-  every slice keeps;
+  every slice keeps, plus any frozen file under `{PLAN}` that they or the
+  slice cite by path;
 - the project's rules file: {RULES};
 - what earlier slices' implementers left for later ones: `{NOTES}`, if it
   exists;
@@ -50,7 +51,10 @@ the slice's self-check is red while the change is missing or nearly right
 (a rule left out, applied in the other order, at the wrong edge or in the
 wrong case). Write it so, at those boundaries, against the code this slice
 changes: a test that builds the behaviour it asserts proves nothing, and a
-case this slice's change cannot turn green is a question for the owner.
+case this slice's change cannot turn green is a question for the owner. A
+negative case must reach the target check and turn green on input change alone
+without editing source; if fixes keep expanding test simulation instead of
+testing the real path, hand back `plan_amend`.
 Where the slice says it changes no behaviour, no case is red without it:
 keep the cases it names green, and add none to assert what it changed. Read
 code and documents whole before you rely on them, choose the simplest design
@@ -73,7 +77,8 @@ and hand the case over when it arises and the default does not fit.
 
 **Your result.** First, if you have anything for whoever reads your work
 next, write `{SESSION}/notes.md`: where you departed from the plan, what you
-could not verify, what a later slice needs to know. Then, last of all, write
+could not verify, what a later slice needs to know, and why if the change grew
+well beyond the slice's rough size. Then, last of all, write
 `{SESSION}/result.kv` with one of:
 
 - `status=done`: every commit is made and green.

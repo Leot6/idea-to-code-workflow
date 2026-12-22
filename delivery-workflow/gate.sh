@@ -31,7 +31,7 @@ mkdir -p "$TOPIC/delivery/gates" || die "cannot create $TOPIC/delivery/gates"
 for key in "${KV_ORDER[@]}"; do
   case $key in "gate.$GROUP".*) ;; *) continue ;; esac
   name=${key#gate.}; cmd=${KV[$key]}; fp=$(cmd_fp "$cmd")
-  if green "$TOPIC" "$name" "$HEAD" "$fp"; then echo "$PROG: $name already green on ${HEAD:0:12}"; continue; fi
+  if green "$TOPIC" "$name" "$HEAD" "$fp" "$BASE"; then echo "$PROG: $name already green on ${HEAD:0:12}"; continue; fi
   t=$(date +%s); log="$TOPIC/delivery/gates/$t.$$.$name.log"
   cb=0; clean "$TOPIC" "$CO" && cb=1
   printf '%s\n' "$cmd" > "$log"

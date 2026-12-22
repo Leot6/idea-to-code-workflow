@@ -13,10 +13,13 @@ TOPIC=$(topic_dir "$1") || exit 2
 D="$TOPIC/delivery"; S="$D/supervisor"
 INTERVAL=2700; REPEATS=6; CRASHES=3
 snapshot "$TOPIC"
+START=$(plat_starttime $$) || exit 1
 state() { # <repeats sent> [<why it stopped>]
-  { printf 'pid=%s\nt=%s\nrepeats=%s\ncrashes=%s\n' "$$" "$T0" "$1" "$crashes"; [ -z "${2:-}" ] || printf 'stopped=%s\n' "$2"; } > "$S.tmp.$$" && mv "$S.tmp.$$" "$S"
+  { printf 'pid=%s\nstart=%s\nt=%s\nrepeats=%s\ncrashes=%s\n' "$$" "$START" "$T0" "$1" "$crashes"
+    [ -z "${WF_LAUNCH_ID:-}" ] || printf 'attempt=%s\n' "$WF_LAUNCH_ID"
+    [ -z "${2:-}" ] || printf 'stopped=%s\n' "$2"; } > "$S.tmp.$$" && mv "$S.tmp.$$" "$S"
 }
-crashes=0; T0=$(date +%s); state 0
+crashes=0; T0=$(date +%s); state 0 || exit 1
 trap 'exit 0' TERM INT                          # launch.sh stop: the repeats end, the park stands
 
 while :; do

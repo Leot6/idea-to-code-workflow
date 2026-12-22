@@ -64,7 +64,7 @@ cmd_pin() {
   co=$(git -C "$3" rev-parse --show-toplevel 2>/dev/null) || die "not a git checkout: $3"
   sha=$(git -C "$co" rev-parse HEAD 2>/dev/null) || die "the checkout has no commit: $co"
   [[ $co != *$'\t'* ]] || die "a checkout path may not contain a TAB"
-  [ -z "$(git -C "$co" status --porcelain --untracked-files=no)" ] || die "the checkout has modified tracked files: $co"
+  git_clean "$co" --tracked || die "the checkout has modified tracked files: $co"
   append_row "$PLAN/pins" "$name" "$co" "$sha"
   echo "$PROG: pin $name = $sha at $co"
 }
@@ -164,7 +164,7 @@ cmd_repin() {
   local pin=$2 commit=$3 full
   plan_of "$1"; tables_whole; pin_of "$pin"
   full=$(git -C "$PIN_PATH" rev-parse -q --verify "$commit^{commit}") || die "$commit is not a commit in the repository of pin $pin"
-  [ -z "$(git -C "$PIN_PATH" status --porcelain --untracked-files=no)" ] || die "the pin's checkout has modified tracked files: $PIN_PATH"
+  git_clean "$PIN_PATH" --tracked || die "the pin's checkout has modified tracked files: $PIN_PATH"
   compare "$full" "$pin" || die "pin $pin stays where it is: remove or re-register the anchors that are changed or missing, then repin"
   NEW_PINS="$TOPIC/.pins.new.$$"
   awk -F'\t' -v OFS='\t' -v n="$pin" -v s="$full" '$1 == (n "") { $3 = s } { print }' "$PLAN/pins" > "$NEW_PINS" || die "cannot write beside $PLAN"

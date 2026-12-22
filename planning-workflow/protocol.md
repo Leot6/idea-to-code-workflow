@@ -250,7 +250,7 @@ and none of your conclusions.
 |---|---|---|
 | `meta` | does the plan meet the need? | `context.md` |
 | `red` | how can this fail once shipped? | — |
-| `arch` | is it put together soundly? | `invariants.md`, `order`, each slice's header but its estimates, slices added or removed |
+| `arch` | is it put together soundly? | `invariants.md`, `order`, frozen files under `plan/`, each slice's header but its estimates, slices added or removed |
 
 Each lens hands back its tables (they are for you and the owner) and one
 file per finding, blocking or note. Answer every blocking finding in
@@ -321,7 +321,9 @@ Four things make the readings mean what they say:
 - A verdict holds while what it read is as it is now. A re-read's: the plan
   files its finding names under `about:` (the whole plan when it names
   none), and the pins. An execution read's, for each slice it walked:
-  `context.md`, `invariants.md`, the pins, the project's rules (a rules file
+  every shared file under `plan/` (`context.md`, `invariants.md`, the pins,
+  and any frozen files outside `order`, `anchors` and
+  `slices/`), the project's rules (a rules file
   outside the repository by what it says) and gates, and each slice of the
   order up to and including it, but its `## Known open`; of such reads the
   latest holds, with the gaps it filed under the slice. A read that cannot

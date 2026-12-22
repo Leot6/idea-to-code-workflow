@@ -55,7 +55,7 @@ HASH=$(plan_hash "$TOPIC/plan") || die "cannot hash $TOPIC/plan"
 # the target's side while it has none ("Amendment")
 CWD=""; PINS=""; REPO_DIR=$(common_dir "${KV[repo]}")
 while IFS=$'\t' read -r name path sha; do
-  [ "$(git -C "$path" rev-parse HEAD 2>/dev/null)" = "$sha" ] && [ -z "$(git -C "$path" status --porcelain --untracked-files=no 2>/dev/null)" ] \
+  [ "$(git -C "$path" rev-parse HEAD 2>/dev/null)" = "$sha" ] && git_clean "$path" --tracked \
     || die "pin $name: its checkout $path is not at $sha or has changed tracked files; put it back first"
   mark=""
   if [ -z "$CWD" ] && [ "$(common_dir "$path")" = "$REPO_DIR" ]; then
@@ -104,7 +104,7 @@ case $KIND in
     SLOT[BASELINE]="$last/plan.read"
     case $LENS in                                  # the part of the plan the lens answers for
       meta) SLOT[OWNS]="\`context.md\`" ;;
-      arch) SLOT[OWNS]="\`invariants.md\`, \`order\`, each slice's header but its estimates, and slices added or removed" ;;
+      arch) SLOT[OWNS]="\`invariants.md\`, \`order\`, frozen files under \`plan/\`, each slice's header but its estimates, and slices added or removed" ;;
       diff) SLOT[OWNS]="the whole plan" ;;
       *)    SLOT[OWNS]="nothing: this lens answers for no part of the plan" ;;
     esac

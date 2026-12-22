@@ -31,7 +31,7 @@ slow() {
   while IFS=$'\t' read -r name path sha; do
     if ! at=$(git -C "$path" rev-parse -q --verify HEAD 2>/dev/null); then PINS+="$name"$'\t'"$path"$'\t'"$sha"$'\t'missing$'\n'
     elif [ "$at" != "$sha" ]; then PINS+="$name"$'\t'"$path"$'\t'"$sha"$'\t'"moved to ${at:0:12}"$'\n'
-    elif [ -n "$(git -C "$path" status --porcelain --untracked-files=no 2>/dev/null)" ]; then PINS+="$name"$'\t'"$path"$'\t'"$sha"$'\t'"holds changes"$'\n'
+    elif ! git_clean "$path" --tracked; then PINS+="$name"$'\t'"$path"$'\t'"$sha"$'\t'"holds changes"$'\n'
     else PINS+="$name"$'\t'"$path"$'\t'"$sha"$'\t'ok$'\n'; fi
   done < <(rows_good "$TOPIC/plan/pins" 3)
 }
@@ -58,6 +58,25 @@ load() {
 }
 
 proposed() { local id v; while IFS= read -r id && IFS= read -r v; do [ "$v" != proposed ] || printf '%s\n' "$id"; done < <(rows "$P/decisions.md" D | cells 1); }
+proposed_files() { # -> uniquely matched brief files from proposed rows' col 2 ("brief <n>"), then decisions.md
+  local f head n hit hits out="" seen=""
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    case " $seen " in *" $n "*) continue ;; esac; seen+=" $n"; hit=""; hits=0
+    for f in "$P"/briefs/*.md; do
+      [ -f "$f" ] || continue
+      head=$(grep -m1 '^#[[:space:]]' "$f" 2>/dev/null)
+      if [[ $head =~ ^#[[:space:]]+[Bb]rief[[:space:]]+$n([^0-9]|$) ]]; then hit=$f; hits=$((hits + 1)); fi
+    done
+    [ "$hits" -ne 1 ] || out+="planning/briefs/$(basename "$hit"), "
+  done < <(rows "$P/decisions.md" D | awk '{
+    s = $0; gsub(/\\[|]/, "\001", s); sub(/[ \t]*[|][ \t\r]*$/, "", s); nf = split(s, c, "|")
+    st = c[nf]; gsub(/^[ \t]+|[ \t]+$/, "", st)
+    if (st == "proposed" && nf >= 3 && match(c[3], /[Bb]rief[ \t]+[0-9]+/)) {
+      x = substr(c[3], RSTART, RLENGTH); sub(/^[Bb]rief[ \t]+/, "", x); print x
+    } }')
+  printf '%splanning/decisions.md' "$out"
+}
 last_of() { local d l=""; for d in "${ALL[@]}"; do kv_get "$d/dispatch.kv" kind; [ "$REPLY" != "$1" ] || l=$d; done; printf '%s' "$l"; }   # <kind> -> its latest session
 # broken -> the kinds of session whose latest one failed on its third attempt
 broken() {
@@ -81,7 +100,10 @@ stages() {
   c=todo; [ "$rounds" -eq 0 ] || { c=now; [ "${RD[review]:-}${RD[executable]:-}" != 00 ] || c=done; }
   g=todo; if [ -n "$CONVERGED" ]; then g=done; elif zero; then g=now; fi
   row stages "$(mark "$f" facts) $(mark "$d" design) $(mark "$s" draft) $(mark "$r" review) $(mark "$c" closing) $(mark "$g" sign)"
-  [ -z "$GATE" ] || [ -z "${RD[facts]:-}" ] || row gate "facts ${RD[facts]:-} · decisions ${RD[decisions]:-} · structure ${RD[structure]:-} · review ${RD[review]:-} · executable ${RD[executable]:-}"
+  if [ -n "$GATE" ] && [ -n "${RD[facts]:-}" ]; then
+    row gate "facts ${RD[facts]:-} · decisions ${RD[decisions]:-} · structure ${RD[structure]:-} · review ${RD[review]:-} · executable ${RD[executable]:-}"
+    [ "${RD[unread]:-0}" -eq 0 ] || cont "${RD[unread]} slice(s) unread (waiting for execution read)"
+  fi
   [ ! -f "$TOPIC/plan/order" ] || row plan "$(plan_size)"
 }
 plan_size() { # -> how many slices, planned commits, and slices marked high-risk
@@ -108,8 +130,8 @@ result() {
       if [ "$REPLY" != done ]; then printf 'blocked: it could not do its work'
       else kv_get "$d/dispatch.kv" kind; case $REPLY in
         verify) a=$(grep -c '^F-[0-9]*=verified' "$d/result.kv"); b=$(grep -c '^F-[0-9]*=disputed' "$d/result.kv"); printf '%s verified, %s disputed' "$a" "$b" ;;
-        review) a=$(grep -c '^finding\.[^=]*=blocking' "$d/result.kv"); b=$(grep -c '^finding\.[^=]*=note' "$d/result.kv"); printf '%s blocking, %s notes' "$a" "$b" ;;
-        reread) a=$(grep -cE '^closed\.[^=]*=(fixed|refuted)' "$d/result.kv"); b=$(grep -c '^closed\.[^=]*=no' "$d/result.kv"); c=$(grep -c '^finding\.[^=]*=blocking' "$d/result.kv")
+        review) a=$(grep -ciE '^[[:space:]]*finding\.[^=]+=[[:space:]]*blocking[[:space:]]*$' "$d/result.kv"); b=$(grep -ciE '^[[:space:]]*finding\.[^=]+=[[:space:]]*note[[:space:]]*$' "$d/result.kv"); printf '%s blocking, %s notes' "$a" "$b" ;;
+        reread) a=$(grep -ciE '^[[:space:]]*closed\.[^=]+=[[:space:]]*(fixed|refuted)[[:space:]]*$' "$d/result.kv"); b=$(grep -ciE '^[[:space:]]*closed\.[^=]+=[[:space:]]*no[[:space:]]*$' "$d/result.kv"); c=$(grep -ciE '^[[:space:]]*finding\.[^=]+=[[:space:]]*blocking[[:space:]]*$' "$d/result.kv")
                 printf '%s closed, %s hold, %s new' "$a" "$b" "$c" ;;
         execution) kv_get "$d/result.kv" gaps; printf 'gaps %s' "$REPLY" ;;
         *) printf done ;;
@@ -132,10 +154,12 @@ render() {
   ids=$(broken | tr '\n' ' '); [ -z "${ids// }" ] || need broken "a session failed on its third attempt" \
     "$(for i in $ids; do printf 'planning/sessions/%s ' "$i"; done)" "read its saved screen and pane log; its reading stays open until one returns"
   ids=$(proposed | tr '\n' ' '); [ -z "${ids// }" ] || need brief "a brief waits for your answers: ${ids% } proposed" \
-    "$( [ -z "$(ls "$P/briefs" 2>/dev/null)" ] || printf 'planning/briefs/%s, ' "$(ls -t "$P/briefs" | head -1)")planning/decisions.md" "answer it; your words go into the decisions"
+    "$(proposed_files)" "answer it; your words go into the decisions"
   if zero && [ -z "$CONVERGED" ]; then need sign "every reading is 0: the plan can be signed" "plan/, and converge_check.sh <topic> report" "read them, then sign"
-  elif [ -n "$GATE" ] && ! zero && [ "$rounds" -ge 2 ] && [ "${#RUNNING[@]}" -eq 0 ]; then
-    need closing "two closing rounds left it open" "planning/sessions/$(basename "$(last_of execution)")" "accept review findings, answer execution gaps, cut scope, or run one more round"; fi
+  elif [ -n "$GATE" ] && ! zero && [ "$rounds" -ge 2 ] && [ "${#RUNNING[@]}" -eq 0 ] \
+       && { [ "${RD[review]:-0}" -gt 0 ] || [ $(( ${RD[executable]:-0} - ${RD[unread]:-0} )) -gt 0 ]; }; then
+    d=$(last_of execution); [ -n "$d" ] || d=$(last_of reread)
+    need closing "$rounds closing rounds left it open" "$( [ -n "$d" ] && echo "planning/sessions/$(basename "$d")" || echo planning/sessions )" "accept review findings, answer execution gaps, cut scope, or run one more round"; fi
   if [ -n "$reason" ]; then st=NEEDS_OWNER
   elif [ "${#RUNNING[@]}" -gt 0 ]; then st=RUNNING
   elif [ -n "$CONVERGED" ]; then st=CONVERGED
@@ -175,7 +199,7 @@ render() {
     [ "${st:-1}" -le 1 ] || i+=" · attempt $st of 3"
     if [ "$first" -eq 1 ]; then row clocks "$(printf '%-15s %s' "${d##*/}" "$i")"; first=0; else cont "$(printf '%-15s %s' "${d##*/}" "$i")"; fi
   done
-  [ "$rounds" -eq 0 ] || [ -n "$CONVERGED" ] || row closing "round $rounds of 2"
+  [ "$rounds" -eq 0 ] || [ -n "$CONVERGED" ] || row closing "$( [ "$rounds" -le 2 ] && echo "round $rounds of 2" || echo "round $rounds (past 2)" )"
   sep
   for d in "${ALL[@]:$(( ${#ALL[@]} > 8 ? ${#ALL[@]} - 8 : 0 ))}"; do
     kv_get "$d/dispatch.kv" t; printf '  @%s@  %-16s %s\n' "$REPLY" "${d##*/}" "$(result "$d" "$NOW")"

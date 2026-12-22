@@ -30,20 +30,24 @@ FIXES=2                                        # repairs per slice and launch, a
 # untracked path is one delivery/leftovers lists (what a prepare command or a
 # gate leaves in a checkout that holds only committed content)
 clean() {
-  local line path
+  local out line path
+  out=$(git -C "$2" status --porcelain --untracked-files=all 2>/dev/null) || return 1
+  [ -n "$out" ] || return 0
   while IFS= read -r line; do
     case $line in
       '?? '*) path=${line#?? }
               [ -f "$1/delivery/leftovers" ] && grep -qxF -- "$path" "$1/delivery/leftovers" || return 1 ;;
       *) return 1 ;;
     esac
-  done < <(git -C "$2" status --porcelain --untracked-files=all 2>/dev/null)
+  done <<< "$out"
 }
 
 # leave <topic> <checkout>: adds the checkout's untracked paths to
 # delivery/leftovers; for a checkout that held only committed content
 leave() {
-  { git -C "$2" status --porcelain --untracked-files=all 2>/dev/null | sed -n 's/^?? //p'
+  local out
+  out=$(git -C "$2" status --porcelain --untracked-files=all 2>/dev/null) || return 1
+  { sed -n 's/^?? //p' <<< "$out"
     [ ! -f "$1/delivery/leftovers" ] || cat "$1/delivery/leftovers"
   } | LC_ALL=C sort -u > "$1/delivery/leftovers.tmp.$$" && mv "$1/delivery/leftovers.tmp.$$" "$1/delivery/leftovers"
 }
@@ -51,14 +55,14 @@ leave() {
 # check_name <topic> -> the name of its temporary checkout, beside the repository
 check_name() { printf '%s-%s-check' "$(basename "${KV[repo]}")" "$(basename "$1")"; }
 
-# green <topic> <gate> <commit> <fingerprint>: rc 0 when a record shows that
-# gate green on that commit: exit code 0, HEAD the commit before and after,
-# the tree clean before and after, the command the one declared now, and, for
-# a final gate, the run made in the temporary checkout
+# green <topic> <gate> <commit> <fingerprint> <base>: rc 0 when a record shows
+# that gate green on that range: exit code 0, base and HEAD matching before and
+# after, the tree clean before and after, the command the one declared now, and,
+# for a final gate, the run made in the temporary checkout
 green() {
   [ -f "$1/delivery/gates.tsv" ] || return 1
-  complete "$1/delivery/gates.tsv" | awk -F'\t' -v g="$2" -v c="$3" -v f="$4" -v t="/$(check_name "$1")" '
-    NF == 12 && $2 == g && $3 == "0" && $6 == c && $7 == c && $8 == "1" && $9 == "1" && $12 == f && (g !~ /^final[.]/ || substr($10, length($10) - length(t) + 1) == t) { ok = 1; exit }
+  complete "$1/delivery/gates.tsv" | awk -F'\t' -v g="$2" -v c="$3" -v f="$4" -v b="${5:-}" -v t="/$(check_name "$1")" '
+    NF == 12 && $2 == g && $3 == "0" && (b == "" || $5 == b) && $6 == c && $7 == c && $8 == "1" && $9 == "1" && $12 == f && (g !~ /^final[.]/ || substr($10, length($10) - length(t) + 1) == t) { ok = 1; exit }
     END { exit !ok }'
 }
 
@@ -167,7 +171,17 @@ park() {
 # "Parks"); any other park is answered by launching again.
 RULED_PARKS="blocked review_findings branch_moved land_conflict rebase_findings"
 needs_ruling() { case " $RULED_PARKS " in *" $1 "*) return 0 ;; esac; return 1; }   # <park reason>
-supervised() { [ -f "$1/delivery/supervisor" ] && kill -0 "$(kvf "$1/delivery/supervisor" pid)" 2>/dev/null; }   # <topic>: its supervisor runs
+supervised() { # <topic>: its supervisor runs (pid+start when recorded; exact command match for legacy records)
+  local f="$1/delivery/supervisor" pid st args
+  [ -f "$f" ] || return 1
+  pid=$(kvf "$f" pid); [ -n "$pid" ] || return 1
+  st=$(kvf "$f" start)
+  if [ -n "$st" ]; then [ "$(plat_starttime "$pid" 2>/dev/null)" = "$st" ]; return; fi
+  kill -0 "$pid" 2>/dev/null || return 1
+  args=$(ps -o args= -p "$pid" 2>/dev/null) || return 1
+  args=${args%"${args##*[![:space:]]}"}
+  case $args in *"supervise.sh $1") return 0 ;; *) return 1 ;; esac
+}
 
 # clock_end <topic> <now> -> the moment a reading of the run's clocks ends:
 # now while the run goes on or stands waiting for the owner (a park, the

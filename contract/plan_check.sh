@@ -70,7 +70,7 @@ check_pins() { # <plan>
     is_id "$name" || { bad "pin $name: a pin's name is [A-Za-z0-9_-]+"; continue; }
     head=$(git -C "$path" rev-parse HEAD 2>/dev/null) || { bad "pin $name: $path is not a git checkout"; continue; }
     [ "$head" = "$sha" ] || bad "pin $name: its checkout is at $head, not at the pinned $sha"
-    [ -z "$(git -C "$path" status --porcelain --untracked-files=no 2>/dev/null)" ] || bad "pin $name: its checkout has modified tracked files"
+    git_clean "$path" --tracked || bad "pin $name: its checkout has modified tracked files"
   done < <(rows_good "$plan/pins" 3)
   n=$(rows_good "$plan/pins" 3 | cut -f1 | sort | uniq -d | tr '\n' ' ')
   [ -z "$n" ] || bad "pins: a name appears twice: $n"

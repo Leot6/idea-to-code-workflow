@@ -20,7 +20,7 @@ shapes are `contract/PLAN.md`'s: a kv file holds `key=value` lines.
 | `run.sh peek <session dir> [--attach]` | prints the session's screen without attaching to it; `--attach` prints the read-only attach command instead. Exit 2 when the tmux session of that name holds another directory |
 | `run.sh status` | the machine's panel: every backend's running steps against its limit, and until when a quota limit closes it. The panel also lists every live session with its topic, role and state, and its read-only attach command |
 | `run.sh declares <backend> <key>` | prints what the backend's declaration says under that key; exit 1 when it says nothing |
-| `run.sh ready <backend>...` | names each backend a session cannot start on here, and why: no declaration, or its CLI not installed. Exit 1 when one cannot |
+| `run.sh ready <backend>...` | names each backend a session cannot start on here, and why: no declaration, or its `cmd.version` check failed or timed out. Exit 1 when one cannot; a declaration with no `cmd.version` is not version-probed, and `ready` does not test account login or model reachability |
 | `run.sh notify <page\|info> <event> <message> [--notify <command>]` | sends one notice through the machine's notification command, or the one given: `page` when a person is needed, `info` otherwise. Exit 1 when nothing took it |
 
 `start`, `continue` and `wait` return when the step has an outcome. They
@@ -36,9 +36,13 @@ given are its directory, the topic's, its working directory, and the
 runner's own. They are written into a launch line and a hook command, which
 a shell parses. So they hold only letters, digits and `_ . / @ + , = : -`.
 
-A session's environment is its tmux server's: that of the caller whose
-session started the server, which ends with its last session. The locale the
-runner sets for its own text handling is never passed on.
+A session's environment starts from its tmux server's, and each pane clears
+parent agent runtime variables before launching its CLI, even when reusing an
+already running server. In a plain shell without parent agent session markers,
+an explicit `CLAUDE_CONFIG_DIR` is preserved for that session; otherwise it is
+unset. The locale the runner sets for its own text handling is never passed on.
+Both `cmd.version` and `cmd.launch` run in non-interactive shells, so functions
+or aliases defined only in interactive shell startup files do not run.
 
 The input reaches the CLI as a file: the launch line carries the constant
 message "Read and execute `<file>`", never the input's text. The runner types
@@ -206,9 +210,9 @@ does not have. A value may write a byte as `\xNN`.
 
 | key | value |
 |---|---|
-| `cmd.launch` | the launch line, parsed by the pane's shell, with `{model}` `{effort}` `{cwd}` `{topic}` `{session}` `{hooks}` `{runner}` `{prompt}` filled in. It carries the CLI's own flags for a session that never asks for permission, compacts its context at a set size and, on claude, keeps out of the product's auto memory, whatever the CLI's configuration on the machine says. On claude they list the tools a session may use and refuse the rest, so a tool sessions need is added there. On codex they allow everything |
+| `cmd.launch` | the launch line, parsed by the pane's shell, with `{model}` `{effort}` `{cwd}` `{topic}` `{session}` `{hooks}` `{runner}` `{prompt}` filled in. It carries the CLI's own flags for a session that never asks for permission, compacts its context at a set size and, on claude, keeps out of the product's auto memory, whatever the CLI's configuration on the machine says. On claude they list the tools a session may use and refuse the rest, so a tool sessions need is added there. On codex they allow everything. Neither enforces an OS write sandbox; read-only roles rely on their prompts and caller checks |
 | `hooks` | the hook configuration's template, beside the declaration or among the runner's; `{RUNNER}` and `{SESSION}` are filled in per session. It runs `hooks/event.sh` with each event's kind: `prompt` for a prompt submitted, `tool` before each tool call, `stop` when a turn ends, and `stopfail` and `interrupt` where the CLI reports a turn the API ended or a person stopped. On claude it also runs before a compaction, `compact`, and prints what the summary is to keep: the details the session read or produced, which a summary otherwise drops |
-| `cmd.version` `measured` | the command that prints the CLI's build, run when a session starts; and the build the texts below were measured on. When the command is not found, the CLI is not installed, and a start on it is refused |
+| `cmd.version` `measured` | the command that prints the CLI's build, run in a non-interactive shell with host agent variables stripped when checking readiness or starting a session; any non-zero exit (not found, not executable, timed out, failed) refuses the start. Absent `cmd.version` leaves the CLI unprobed. `measured` is the build the texts below were measured on |
 | `frame_settle` | seconds between the two captures; 0.4 when absent |
 | `sig.input_line` `sig.input_empty` | the input line, and the input line when it is empty |
 | `sig.working` `sig.retrying` | the session is working; the CLI is retrying on its own. Looked for from the last input line down and in the last line with text above it. Declared as the CLI draws the line and no looser, because what an idle session printed last stands in the same place |

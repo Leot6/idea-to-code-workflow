@@ -113,14 +113,28 @@ common_dir() { # <checkout> -> absolute path; rc 1 when not a git checkout
   (cd "$1" && cd "$d" && pwd -P)
 }
 
-# plan_hash <plan dir>: PLAN.md's "The plan hash". rc 1 when a file cannot be
-# read; what it printed then is not a hash.
+# git_clean <checkout> [--tracked]: rc 0 only when git succeeds and reports no
+# changes (tracked files only with --tracked). A failed status is not clean.
+git_clean() {
+  local out
+  out=$(git -C "$1" status --porcelain ${2:+--untracked-files=no} 2>/dev/null) && [ -z "$out" ]
+}
+
+# plan_hash <plan dir> [<exclude ERE on ./path>]: PLAN.md's "The plan hash"
+# (every regular file, or those not matching the exclude regex). rc 1 on any
+# read fault; what it printed then is not a hash.
 plan_hash() {
   (
     cd "$1" || exit 1
     l=$(find . -type f | LC_ALL=C sort) || exit 1    # a directory it cannot list is a plan it cannot hash
     [ -n "$l" ] || { git hash-object --stdin < /dev/null; exit; }
-    mapfile -t fs <<< "$l"
+    mapfile -t all <<< "$l"
+    fs=()
+    for f in "${all[@]}"; do
+      if [ -n "${2:-}" ]; then [[ $f =~ $2 ]]; rc=$?; [ "$rc" -ne 2 ] || exit 1; [ "$rc" -eq 0 ] && continue; fi
+      fs+=("$f")
+    done
+    [ "${#fs[@]}" -gt 0 ] || { git hash-object --stdin < /dev/null; exit; }
     # every file by one git, each named with its ./: a line that begins with a quote git would read as quoted
     mapfile -t os < <(printf '%s\n' "${fs[@]}" | git hash-object --no-filters --stdin-paths)
     [ "${#os[@]}" -eq "${#fs[@]}" ] || exit 1

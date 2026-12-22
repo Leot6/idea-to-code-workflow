@@ -414,6 +414,21 @@ start_env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID CLAU
 is "in a plain shell without Claude session markers, CLAUDE_CONFIG_DIR stays while runtime vars are still cleared" \
   "$RC $(tail -1 <<< "$OUT") $(cat "$D/env")" "0 done $T/user-claude|unset"
 kill_sock "${SOCK}b"
+# Item 4: reusing an existing dirty tmux server still isolates each new pane by caller intent
+conf tmux_socket="${SOCK}f"
+env CLAUDECODE=1 CLAUDE_CONFIG_DIR="$T/dirty-claude" CLAUDE_AGENT_SDK_VERSION=0.1 CODEX_INTERNAL_ORIGINATOR_OVERRIDE=host \
+  tmux -L "${SOCK}f" new-session -d -s keeper 'sleep 60'
+scenario 'turn() { printf "%s|%s|%s|%s" "${CLAUDECODE-unset}" "${CLAUDE_CONFIG_DIR-unset}" "${CLAUDE_AGENT_SDK_VERSION-unset}" "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE-unset}" > "$DIR/env"; result status=done; end_turn; }'
+D="$T/reuse-1"; start_env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CONFIG_DIR
+is "reusing a dirty tmux server from a clean shell clears all runtime vars and server CLAUDE_CONFIG_DIR" \
+  "$RC $(cat "$D/env")" "0 unset|unset|unset|unset"
+D="$T/reuse-2"; start_env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR="$T/user's claude"
+is "reusing a dirty server from a plain shell with explicit CLAUDE_CONFIG_DIR preserves its exact value" \
+  "$RC $(cat "$D/env")" "0 unset|$T/user's claude|unset|unset"
+D="$T/reuse-3"; start_env CLAUDECODE=1 CLAUDE_CONFIG_DIR="$T/parent-claude"
+is "reusing a dirty server from a nested caller strips CLAUDE_CONFIG_DIR too" \
+  "$RC $(cat "$D/env")" "0 unset|unset|unset|unset"
+kill_sock "${SOCK}f"
 if plat_user_systemd; then
   conf tmux_socket="${SOCK}c"; scenario 'turn() { result status=done; end_turn; }'
   start; spid=$(kv "$D/session.kv" server_pid); cg=$(cgroup_of "$spid"); mine=$(cgroup_of $$)
@@ -463,6 +478,14 @@ run env TMPDIR=/nonexistent-dir "$R" ready fake; expect "an unusable TMPDIR refu
 run "$R" ready fake absent nosuch; expect "ready names each backend a session cannot start on, and why" 1 "absent CLI is not installed" "no declaration for backend nosuch"
 is "and not one it can" "$(grep -c fake <<< "$OUT")" 0
 run "$R" ready fake; is "and says nothing, exit 0, when every one can" "$RC:$OUT" "0:"
+sed 's|^cmd.version=.*|cmd.version=echo secret-stderr >\&2; exit 1|' "$C/backends/fake.kv" > "$C/backends/vfail.kv"
+sed 's|^cmd.version=.*|cmd.version=exit 124|' "$C/backends/fake.kv" > "$C/backends/vtime.kv"
+sed 's|^cmd.version=.*|cmd.version=exit 126|' "$C/backends/fake.kv" > "$C/backends/vexec.kv"
+grep -v '^cmd\.version=' "$C/backends/fake.kv" > "$C/backends/nover.kv"
+run "$R" ready vfail; is "version exit 1 refuses without leaking stderr" "$RC $(grep -c 'failed (exit 1)' <<< "$OUT") $(grep -c 'secret-stderr' <<< "$OUT")" "1 1 0"
+run "$R" ready vtime; expect "version exit 124 refuses as timed out" 1 "timed out (exit 124)"
+run "$R" ready vexec; expect "version exit 126 refuses as not executable" 1 "could not be executed (exit 126)"
+run "$R" ready nover; is "a declaration with no cmd.version stays accepted silently" "$RC:$OUT" "0:"
 run "$R" declares fake sig.working; expect "a caller can ask what a backend declares" 0 "Working"
 run "$R" declares fake sig.nothing;   expect "and learns when it declares nothing" 1
 
@@ -667,6 +690,17 @@ scenario 'turn() { working 30; }'
 bg_start; until_true 10 test -e "$D/pane.log"
 run "$R" stop "$D"; until_true 10 finished
 is "a running step stopped: its runner reports it failed dead and gives its slot back" "$(tail -1 "$D.log") $(ls "$STATE/slots/fake" | wc -l | tr -d ' ')" "failed dead 0"
+# B9: a failed step whose live pane cannot be killed refuses before releasing its slot
+conf parallel.fake=1
+scenario 'turn() { end_turn; }'
+real_tmux=$(command -v tmux)
+printf '#!/bin/sh\ncase " $* " in *" kill-session "*) exit 1 ;; esac\nexec "%s" "$@"\n' "$real_tmux" > "$T/bin/tmux"; chmod +x "$T/bin/tmux"
+D="$T/ses-b9"; run env PATH="$T/bin:$PATH" "$R" start "$D" --topic "$TOPIC" --role tester --backend fake --model "$SC" --effort high --cwd "$T" --input "$T/input"
+rm "$T/bin/tmux"
+is "a failed step whose live pane cannot be ended refuses without outcome or freeing its slot" \
+  "$RC $([ -e "$D/outcome.kv" ] && echo out || echo none) $(ls "$STATE/slots/fake" | wc -l | tr -d ' ')" "2 none 1"
+run "$R" stop "$D"; expect "ending it directly cleans up the pane and slot" 0 "ended"
+conf
 conf tmux_socket="${SOCK}b"
 scenario 'turn() { working 30; }'
 bg_start; until_true 10 test -e "$D/pane.log"; kill_runner

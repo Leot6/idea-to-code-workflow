@@ -5,8 +5,9 @@ You read and run; you never change the source and never commit.
 
 Read whole:
 
-- {SPEC}, with `{PLAN}/context.md` and
-  `{PLAN}/invariants.md`: the guarantees are stated there as outcomes;
+- {SPEC}, with `{PLAN}/context.md`, `{PLAN}/invariants.md`, and any frozen
+  file under `{PLAN}` they cite by path: the guarantees are stated there as
+  outcomes;
 - the project's rules file: {RULES};
 - the gate records, `{GATES}` (one line per run: a gate, its exit code, the
   commit it ran on), and the owner's rulings for this slice: {RULINGS};
@@ -32,6 +33,9 @@ or changes, write in `review.md` the code of this diff, outside the tests,
 that turns it from red to green. A case with no such code, because its test
 builds the behaviour it asserts or a later slice owns that behaviour,
 departs from the plan: a blocking finding. A fake of another part is fine.
+For a negative case, check that it reaches the target check and turns green on
+input change alone without editing source; one that fails earlier or only by
+editing source is a blocking finding.
 In every slice, ask whether each case it adds or changes would also pass a
 nearly-right implementation (a rule left out, applied in the other order, at
 the wrong edge, in the wrong case): if it would, it locks nothing. That is a
@@ -40,7 +44,8 @@ which it passes.
 
 Form your own conclusion and write it to `{SESSION}/review.md` before you
 open the implementer's notes, `{NOTES}`. A departure from the plan the notes
-declare is a finding in its own right. Say in `review.md` what you did not
-check, so silence is not taken for approval.
+declare is a finding in its own right; growth well beyond the slice's rough
+size without a scope departure is a note, not a block on size alone. Say in
+`review.md` what you did not check, so silence is not taken for approval.
 
 {FINDINGS_FORM}

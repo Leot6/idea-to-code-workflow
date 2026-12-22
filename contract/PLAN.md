@@ -152,9 +152,15 @@ on purpose, each entry a question and the default the implementer follows.
 When the case arises and its default does not fit, the implementer asks the
 owner.
 
-A name a slice uses is defined in that slice, in `context.md`, in
-`invariants.md` or in the product repository: an implementer receives those
-and not the other slices.
+All behavioural requirements, invariants and acceptance rules belong in
+`context.md`, `invariants.md` and `slices/<id>.md`, never in parallel
+specifications. Additional files under `plan/` (outside `slices/`, `order`,
+`pins` and `anchors`) are only for frozen verbatim deliverables or raw data
+fixtures not yet in the product repository, cited by path where needed; the
+plan hash covers them, and a slice's session reads only the ones `context.md`,
+`invariants.md` or that slice cite. A name a slice uses is defined in those
+files or in the product repository: an implementer receives them and not the
+other slices.
 
 ### `order`
 
@@ -240,7 +246,7 @@ a request, on a usage error, or on something unreadable. `workflow.sh` exits
 | `anchor.sh rm <topic> <id>` | removes an anchor |
 | `anchor.sh check <topic> <commit> [<tip>]` | every anchor against that commit, one line each beginning `anchor: <id> <result>`; a `changed` anchor comes with the file's diff. With `<tip>`, the anchors of the pin `tip` are checked against `<tip>` instead, or left out when `<tip>` is `-` |
 | `anchor.sh repin <topic> <pin> <commit>` | moves the pin and its checkout to that commit and rewrites its anchors' line numbers; refused while one of them is `changed` or `missing` |
-| `workflow.sh <topic> [--adopt] [--check]` | prints the topic's own checkout of the workflow, making it the first time; `--adopt` moves it to the version of the checkout the command runs from; `--check` refuses what the same request would refuse, and changes nothing |
+| `workflow.sh <topic> [--adopt] [--check]` | prints the topic's own checkout of the workflow, making it the first time; `--adopt` moves it to the annotated `v<n>` release tag of the checkout the command runs from and prints the tag message on stderr; `--check` refuses what the same request would refuse, and changes nothing |
 
 `plan_check.sh check` judges structure only. No tool parses a
 programming language or judges whether a change matters.

@@ -258,37 +258,31 @@ known_open() { awk '/^## / { k = ($0 ~ /^## Known open[ \t]*$/) } k' "$1" 2>/dev
 # answered_in <slice> <gap id>: the slice's Known open names the id, as a whole word
 answered_in() { known_open "$TOPIC/plan/slices/$1.md" | tr -c 'A-Za-z0-9_.-' '\n' | sed 's/\.$//' | grep -qxF -- "$2"; }
 
-# readable <file>...: each is a file this user can read. One git reads them all
-# below, and it stops at the first it cannot open.
-readable() { local f; for f; do [ -f "$f" ] && [ -r "$f" ] || return 1; done; }
-
 # --- The execution reads (protocol.md, "Converge"). walks_init, once in a program: WALKS, the
 # valid reads; INPUTS, the rules and gates as they are now, empty when unreadable; and of each
 # read: what it walked (W_HAS); whether it is sound (W_READ): as many gap files as its gaps=
 # says, each filed under a slice it walked, for one that is not counts for no slice, as if it
-# had not run; and the slices that rest on what it read (W_CUR): the rules, the gates,
-# context.md, invariants.md, the pins, and each slice of the order up to it but its Known open.
+# had not run; and the slices that rest on what it read (W_CUR): the rules, the gates, every
+# shared file under plan/ (context.md, invariants.md, pins, and any frozen files under plan/), and
+# each slice of the order up to it but its Known open.
+SHARED_EXCL='^\./(order$|anchors$|slices/)'
 declare -A W_HAS=() W_READ=() W_CUR=()
 gap_slice() { hdr_get "$1" slice; trimv REPLY; }   # <gap>: REPLY, the slice it is filed under
 walks_init() {
-  local d f l n p="$TOPIC/plan" i=0; local -a as ds=() fs=() hs=()
+  local d f l n p="$TOPIC/plan" shared="" h; local -a as
   WALKS=$(SINCE=0; sessions execution); INPUTS=$(topic_inputs) || INPUTS=""; W_HAS=(); W_READ=(); W_CUR=()
+  [ -f "$p/context.md" ] && [ -f "$p/invariants.md" ] && [ -f "$p/pins" ] && shared=$(plan_hash "$p" "$SHARED_EXCL" 2>/dev/null) || shared=""
   while IFS= read -r d; do
     [ -n "$d" ] || continue
     as=(); [ ! -f "$d/assigned" ] || mapfile -t as < "$d/assigned"
     l=$'\n'; for f in "${as[@]}"; do l+=$f$'\n'; done; W_HAS[$d]=$l
     n=0; for f in "$d"/gaps/*; do [ -e "$f" ] || continue; n=$((n + 1)); gap_slice "$f"; [[ $l == *$'\n'"$REPLY"$'\n'* ]] || continue 2; done
     kv_get "$d/result.kv" gaps; [ "$REPLY" = "$n" ] || continue
-    W_READ[$d]=1; [ -n "$INPUTS" ] || continue
+    W_READ[$d]=1; [ -n "$INPUTS" ] && [ -n "$shared" ] || continue
     l=""; while IFS= read -r f || [ -n "$f" ]; do [[ $f != inputs=* ]] || l+=${f#inputs=}$'\n'; done < "$d/dispatch.kv"
     l=${l%"${l##*[!$'\n']}"}                    # every inputs= line, less the line ends that close them
-    [ "$l" = "$INPUTS" ] && readable "$d/plan.read/"{context.md,invariants.md,pins} || continue
-    ds+=("$d"); fs+=("$d/plan.read/"{context.md,invariants.md,pins})
-  done <<< "$WALKS"
-  [ "${#ds[@]}" -gt 0 ] && readable "$p/"{context.md,invariants.md,pins} || return 0
-  mapfile -t hs < <(printf '%s\n' "$p/"{context.md,invariants.md,pins} "${fs[@]}" | git hash-object --no-filters --stdin-paths 2>/dev/null)
-  for d in "${ds[@]}"; do
-    i=$((i + 3)); [ -n "${hs[i + 2]:-}" ] && [ "${hs[i]}" = "${hs[0]}" ] && [ "${hs[i + 1]}" = "${hs[1]}" ] && [ "${hs[i + 2]}" = "${hs[2]}" ] || continue
+    [ "$l" = "$INPUTS" ] && [ -d "$d/plan.read" ] || continue
+    h=$(plan_hash "$d/plan.read" "$SHARED_EXCL" 2>/dev/null) && [ "$h" = "$shared" ] || continue
     # the slices of the order, from its first on, while the read's order lists the same one there and its copy of the slice is the same but its Known open
     W_CUR[$d]=$'\n'$(awk '
       function rest(file,   line, t, k) {
@@ -305,7 +299,7 @@ walks_init() {
           print po[i]
         }
       }' "$p" "$d/plan.read")$'\n'
-  done
+  done <<< "$WALKS"
 }
 # verdict <slice> -> the latest sound read that walked the slice, at the inputs it has now
 verdict() {

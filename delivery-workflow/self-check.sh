@@ -102,6 +102,9 @@ fresh_records; topickv 'gate.final.f=echo "range=$GATE_BASE..$GATE_HEAD"'
 git -C "$REPO" commit -q --allow-empty -m third; C3=$(git -C "$REPO" rev-parse HEAD)
 run bash "$GATE" "$TP" final "$REPO" "$C1"
 is "from that base, however far back, up to HEAD" "$(sed -n 2p "$(cut -f11 "$TP/delivery/gates.tsv")")" "range=$C1..$C3"
+fresh_records; topickv 'gate.slice.a=echo "range=$GATE_BASE..$GATE_HEAD"'
+run bash "$GATE" "$TP" slice "$REPO"; run bash "$GATE" "$TP" slice "$REPO" "$C1"
+is "a single-commit slice record does not satisfy a wider base range" "$(rows)" "slice.a:0 slice.a:0 "
 git -C "$REPO" reset -q --hard "$C2"
 fresh_records; ln -s "$T" "$T/by-link"; git -C "$REPO" worktree add -q --detach "$REPO-topic-x-check" "$C2"
 printf 'repo=%s\ntarget=main\nbranch=topic-x\ngate.final.f=true\n' "$T/by-link/repo" > "$TP/delivery/topic.kv"
@@ -461,6 +464,13 @@ implementer 'turn() { printf "x\n" >> a.txt; git commit -q -am "count to three";
 run bash "$CONDUCTOR" "$TP"; expect "commits no gate was run on" 0
 is "each get their record: the one before the tip in a clean checkout of its own, prepared first" \
   "$(awk -F'\t' -v c="$(git -C "$CO" rev-parse t51~1)" '$6 == c && $3 == 0 { print $10 }' "$TP/delivery/gates.tsv" | sort -u)" "$T/t51-repo-t51-check"
+topic t51b; setkv 'prepare=printf p > prepared'; setkv 'gate.slice.gen=test -e prepared && { [ -e gen ] || printf x > gen; }'
+implementer 'turn() { printf "x\n" >> a.txt; git commit -q -am "one"; printf "y\n" > gen; git add gen; git commit -q -m "add gen"; printf "z\n" >> a.txt; git commit -q -am "three"; result status=done; end_turn; }'
+run bash "$CONDUCTOR" "$TP"; expect "a leftover colliding with a later non-tip commit still gates each commit in a fresh prepared checkout" 0
+is "the second commit gets its own green record" "$(awk -F'\t' -v c="$(git -C "$CO" rev-parse t51b~1)" '$2 == "slice.gen" && $3 == 0 && $6 == c' "$TP/delivery/gates.tsv" | grep -c .)" "1"
+topic t51c; printf 's1' > "$TP/plan/order"
+implementer 'turn() { if [ "$1" = 1 ]; then printf "x\n" >> a.txt; git commit -q -am "work on s1"; else git commit -q --amend -m "work on feature"; fi; result status=done; end_turn; }'
+run bash "$CONDUCTOR" "$TP"; is "an order file without a trailing newline still catches its last slice id in commit messages" "$RC $(grep -c $'\tinput=repair\t' "$TP/delivery/ledger.tsv")" "0 1"
 topic t101
 implementer 'turn() { if [ "$1" = 1 ]; then result status=done; else printf "which repair scope?\n" > "$DIR/question.md"; result status=blocked; fi; end_turn; }'
 run bash "$CONDUCTOR" "$TP"
@@ -522,9 +532,9 @@ run bash "$CONDUCTOR" "$TP"; OLD80=$(git -C "$CO" rev-parse HEAD); TIP80=$(awk -
 current_commit_counts "both slices initially complete"
 printf 's1\n' > "$TP/plan/order"; run bash "$HERE/launch.sh" redo "$TP" --from s2 --text x; expect "a slice the plan's order does not hold is not done again" 1
 printf 's1\ns2\ns3\n' > "$TP/plan/order"; run bash "$HERE/launch.sh" redo "$TP" --from s3 --text x; expect "nor one that has not begun" 1
-printf 's1\ns2\n' > "$TP/plan/order"; printf 'pid=%s\n' $$ > "$TP/delivery/supervisor"
+printf 's1\ns2\n' > "$TP/plan/order"; printf 'pid=%s\nstart=%s\n' $$ "$(bash -c '. "$1/runner/lib/platform.sh"; plat_starttime "$2"' _ "$ROOT" $$)" > "$TP/delivery/supervisor"
 run bash "$HERE/launch.sh" redo "$TP" --from s2 --text x; expect "nor the slices of a topic that runs" 1
-mkdir -p "$TP/delivery/progress"; : > "$TP/delivery/progress/s1.md"; : > "$TP/delivery/progress/s2.md"   # what each slice's sessions kept
+mkdir -p "$TP/delivery/progress" "$TP/delivery/sessions/s2-empty"; : > "$TP/delivery/progress/s1.md"; : > "$TP/delivery/progress/s2.md"   # what each slice's sessions kept
 rm "$TP/delivery/supervisor"; run bash "$HERE/launch.sh" redo "$TP" --from s2 --text "do s2 again"; expect "the owner may have slices done again" 0
 run bash "$CONDUCTOR" "$TP"; expect "launched, the topic does them again" 0
 is "from s2 on: s1 stays done, s2 begins afresh, and the approval is asked for again" \
@@ -561,6 +571,19 @@ topic t108; reviewer "turn() { case \$(basename \"\$DIR\") in s1-reviewer-1) $(f
 implementer 'turn() { case $(basename "$DIR"):$1 in s1-implementer-1:[12]) printf "x%s\n" "$1" >> a.txt; git commit -q -am "line $1"; result status=done ;; s1-implementer-1:*) quit ;; *) result status=done ;; esac; end_turn; }'
 run bash "$CONDUCTOR" "$TP"; answered; run bash "$CONDUCTOR" "$TP"
 is "a fix done in a session a later step lost is taken as done, in the session that goes on" "$RC $(kinds | tr ' ' '\n' | grep -c '^slice_done$')" "0 1"
+topic t81; mv "$WF/runner/run.sh" "$WF/runner/run.s2.sh"
+printf '#!/bin/bash\n[ "$1" != stop ] || exit 2\nexec bash "%s" "$@"\n' "$WF/runner/run.s2.sh" > "$WF/runner/run.sh"
+run bash "$CONDUCTOR" "$TP"; mv "$WF/runner/run.s2.sh" "$WF/runner/run.sh"
+is "a failed session stop parks without recording slice_done" "$RC $(kvf "$TP/delivery/park" reason) $(kinds | grep -c slice_done)" "20 session_unreadable 0"
+answered; run bash "$CONDUCTOR" "$TP"; expect "once stop succeeds on restart, the slice completes" 0
+# Item 6: changing implementer effort/model replaces a live idle session cleanly on continuation
+topic t82; implementer 'turn() { if [ "$1" = 1 ] && [ "$(basename "$DIR")" = s1-implementer-1 ]; then printf "x\n" >> a.txt; git commit -q -am "part 1"; printf "which?\n" > "$DIR/question.md"; result status=blocked; else printf "y\n" >> a.txt; git commit -q -am "part 2"; result status=done; fi; end_turn; }'
+run bash "$CONDUCTOR" "$TP"; expect "implementer parks blocked with its session idle" 20
+subst 's/^implementer\.effort=.*/implementer.effort=xhigh/' "$TP/topic.kv" "$TP/delivery/topic.kv"
+mkdir -p "$TP/delivery/rulings"; printf 'park: %s\nscope: slice\n\nuse option b\n' "$(kvf "$TP/delivery/park" id)" > "$TP/delivery/rulings/s1.1.md"; answered
+run bash "$CONDUCTOR" "$TP"
+is "config change ends the old idle session and finishes in a fresh session with the new effort" \
+  "$RC $(session_dirs s1 implementer) $(kvf "$TP/delivery/sessions/s1-implementer-1/session.kv" state) $(kvf "$TP/delivery/sessions/s1-implementer-2/session.kv" effort)" "0 2 ended xhigh"
 
 fi; section_end
 if section align; then
@@ -749,6 +772,10 @@ is "and lands with it" "$(git -C "$T/t41-repo" log --format=%s -1 main)" "the ow
 topic t42; run bash "$CONDUCTOR" "$TP"; git -C "$CO" reset -q --hard main; git -C "$CO" commit -q --allow-empty -m other; : > "$TP/delivery/approved"
 run bash "$CONDUCTOR" "$TP"; rule_park; run bash "$CONDUCTOR" "$TP"; expect "a branch rewritten without the commits the ledger recorded" 20
 is "cannot be adopted" "$(kvf "$TP/delivery/park" reason)" "adopt_mismatch"
+topic t42b; run bash "$CONDUCTOR" "$TP"
+git -C "$CO" checkout -q --orphan t42b-orphan; git -C "$CO" commit -q --allow-empty -m unrelated; git -C "$CO" checkout -q -B t42b
+run bash "$CONDUCTOR" "$TP"; expect "a branch with no common history with the target" 20
+is "parks adopt_mismatch rather than adopting an empty diff" "$(kvf "$TP/delivery/park" reason) $(kinds | grep -c adopt)" "adopt_mismatch 0"
 topic t43; run bash "$CONDUCTOR" "$TP"; : > "$CO/a.txt"; git -C "$CO" commit -q -am "empty it"
 run bash "$CONDUCTOR" "$TP"; rule_park; run bash "$CONDUCTOR" "$TP"; expect "an adopted branch on which a slice gate is red" 20
 is "parks for that" "$(kvf "$TP/delivery/park" reason)" "gates_red_after_adopt"
@@ -943,20 +970,23 @@ else
   ok "(SKIP: user systemd is not available on this host; supervisor scope detachment not asserted)"
 fi
 WF="$T/wf"; mkdir -p "$WF"; cp -R "$ROOT/contract" "$ROOT/runner" "$ROOT/delivery-workflow" "$WF/"
-git -C "$WF" init -q; git -C "$WF" add -A; git -C "$WF" commit -q -m "a workflow"
+git -C "$WF" init -q; git -C "$WF" add -A; git -C "$WF" commit -q -m "a workflow"; git -C "$WF" tag -a v1 -m "Initial release."
 NO_CHECKOUT=1 topic l7; signed; implementer 'turn() { sleep 3; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
 run bash "$WF/delivery-workflow/launch.sh" launch "$TP"; expect "launched from a checkout of the workflow" 0
 is "the topic runs from one of its own, at the commit it was launched with" "$(kvf "$TP/delivery/workflow" path) $(kvf "$TP/delivery/workflow" commit)" "$WF-l7 $(git -C "$WF" rev-parse HEAD)"
 for i in $(seq 1 50); do [ -e "$TP/delivery/sessions/s1-implementer-1/pane.log" ] && break; sleep 0.2; done
 bash "$WF/delivery-workflow/launch.sh" stop "$TP" > /dev/null; until_status PARKED 60
 git -C "$WF" commit -q --allow-empty -m "a later workflow"
+run bash "$WF/delivery-workflow/launch.sh" launch "$TP" --adopt; expect "an untagged workflow commit is refused by launch --adopt" 1 "no annotated release tag"
+git -C "$WF" tag -a v2 -m "Adopt from v1; no migration needed."
 run bash "$WF/delivery-workflow/launch.sh" launch "$TP" --adopt; expect "a newer version is not taken on while a session of the topic lives" 1
-is "the topic stays on its own, parked, its notice still repeated" \
-  "$(kvf "$TP/delivery/workflow" commit) $(bash "$LAUNCH" status "$TP" | head -1 | cut -d' ' -f1) $(kill -0 "$(kvf "$TP/delivery/supervisor" pid)" 2>/dev/null && echo repeated)" \
-  "$(git -C "$WF" rev-parse HEAD~1) state=PARKED repeated"
+is "the topic stays on its own, parked, its notice still repeated, without printing adoption notes" \
+  "$(kvf "$TP/delivery/workflow" commit) $(bash "$LAUNCH" status "$TP" | head -1 | cut -d' ' -f1) $(kill -0 "$(kvf "$TP/delivery/supervisor" pid)" 2>/dev/null && echo repeated) $(grep -c 'adopted v2' <<< "$OUT")" \
+  "$(git -C "$WF" rev-parse HEAD~1) state=PARKED repeated 0"
 bash "$WF-l7/runner/run.sh" stop "$TP/delivery/sessions/s1-implementer-1" > /dev/null 2>&1
 run bash "$WF/delivery-workflow/launch.sh" launch "$TP" --adopt; expect "once the session has ended, it is" 0
-is "and the topic runs it" "$(kvf "$TP/delivery/workflow" commit)" "$(git -C "$WF" rev-parse HEAD)"
+is "and the topic runs it, printing the release notes once" \
+  "$(kvf "$TP/delivery/workflow" commit) $(grep -c 'adopted v2 (.*) from v1' <<< "$OUT") $(grep -c 'Adopt from v1; no migration needed\.' <<< "$OUT")" "$(git -C "$WF" rev-parse HEAD) 1 1"
 NO_CHECKOUT=1 topic l10; signed; implementer 'turn() { sleep 3; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
 run bash "$WF-l7/delivery-workflow/launch.sh" launch "$TP"; expect "launched from another topic's checkout of the workflow" 0
 is "the topic gets its own, named after the main checkout" "$(kvf "$TP/delivery/workflow" path)$([ -e "$WF-l7-l10" ] && echo ' nested')" "$WF-l10"
@@ -1015,6 +1045,35 @@ run bash "$LAUNCH" launch "$TP" --in-place; until_status AWAITING_APPROVAL 60
 run bash "$LAUNCH" amend "$TP" --text "change the plan"; expect "a pending amendment is recorded" 0
 is "which also withdraws the old approval" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
 run bash "$LAUNCH" land "$TP"; expect "land refuses while an amendment is pending" 1
+
+# Item 1: startup confirmation, safe rollback on pre-conductor failure, and PID-reuse safety
+mkdir -p "$T/bad-nohup"; printf '#!/bin/sh\necho "nohup-refused" >&2\nexit 71\n' > "$T/bad-nohup/nohup"; chmod +x "$T/bad-nohup/nohup"
+NO_CHECKOUT=1 topic l24; signed
+printf 'reason=gates_red_at_start\nslice=-\nstep=start\nt=1\nid=1.1\nnotified=1\nresolved=0\ndetail=red\n' > "$TP/delivery/park"
+printf 'pid=%s\nstart=0\nt=1\nrepeats=0\ncrashes=0\n' "$$" > "$TP/delivery/supervisor"   # reused PID: wrong start time
+run env -u XDG_RUNTIME_DIR PATH="$T/bad-nohup:$PATH" bash "$LAUNCH" launch "$TP" --in-place
+expect "launch refuses when nohup exits before supervise.sh takes over (plain fallback)" 1 "restored"
+is "and restores the park with no fake launch row" "$(kvf "$TP/delivery/park" resolved) $([ -e "$TP/delivery/ledger.tsv" ] && echo led || echo none)" "0 none"
+if bash -c '. "$1/runner/lib/platform.sh"; plat_user_systemd' _ "$ROOT"; then
+  run env PATH="$T/bad-nohup:$PATH" bash "$LAUNCH" launch "$TP" --in-place
+  expect "and refuses and restores on the user-systemd path too" 1 "restored"
+  is "park still unresolved after systemd-path failure" "$(kvf "$TP/delivery/park" resolved)" "0"
+fi
+run bash "$LAUNCH" launch "$TP" --in-place; expect "a clean retry succeeds despite the stale supervisor record" 0
+until_status AWAITING_APPROVAL 60
+run env -u XDG_RUNTIME_DIR PATH="$T/bad-nohup:$PATH" bash "$LAUNCH" land "$TP"
+expect "land refuses and removes approval when supervisor exits before conductor" 1 "approval was not kept"
+is "approval file is rolled back" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
+run env -u XDG_RUNTIME_DIR PATH="$T/bad-nohup:$PATH" bash "$LAUNCH" rule "$TP" --text "split it"
+expect "approval refusal reports startup failure while keeping the owner's ruling" 1 "recorded, but the supervisor"
+is "the owner's ruling is preserved" "$(ls "$TP/delivery/rulings"/land.*.md 2>/dev/null | grep -c .)" "1"
+
+# Item 6: read-only status --roles preview (effort, per-slice same-model warning, running vs next launch)
+NO_CHECKOUT=1 topic l26; signed
+printf 'slice.s1.implementer.effort=xhigh\nslice.s1.implementer.model=%s\n' "$(kvf "$TP/topic.kv" reviewer.model)" >> "$TP/topic.kv"
+run bash "$LAUNCH" status "$TP" --roles
+is "status --roles shows effort, slice override, per-slice same-model warning, and running vs next diff" \
+  "$RC $(grep -c 'xhigh' <<< "$OUT") $(grep -c 'slice s1: reviewer shares' <<< "$OUT") $(grep -c 'next launch differs' <<< "$OUT")" "0 1 1 1"
 
 fi; section_end
 if section supervise; then
@@ -1155,7 +1214,7 @@ led() { # <seconds before NOWT> <kind> <slice> [<field>...]: a row of the ledger
   local row="$((NOWT - $1))"$'\t'"$2"$'\t'"$3"$'\t'"$C2"$'\t'h f; shift 3
   for f in "$@"; do row+=$'\t'"$f"; done; printf '%s\n' "$row" >> "$TP/delivery/ledger.tsv"
 }
-driven() { printf 'pid=%s\nt=%s\nrepeats=0\ncrashes=0\n' "$$" "$NOWT" > "$TP/delivery/supervisor"; }   # a supervisor runs the topic
+driven() { printf 'pid=%s\nstart=%s\nt=%s\nrepeats=0\ncrashes=0\n' "$$" "$(starttime $$)" "$NOWT" > "$TP/delivery/supervisor"; }   # a supervisor runs the topic
 pk() { printf 'reason=%s\nslice=s1\nstep=implement\nt=%s\nid=1.1\nnotified=1\nresolved=%s\ndetail=%s\n' "$1" "$NOWT" "${2:-0}" "${3:-which one}" > "$TP/delivery/park"; }   # <reason> [<resolved>] [<detail>]
 ses() { # <dir> <state> [<step_t>] [<quiet_t>]: the runner's record of a session, its pane this shell
   mkdir -p "$TP/delivery/sessions/$1"

@@ -79,6 +79,7 @@ step() {
 # runner's records of its session show it: at work or handed back, it is
 # waited on; ended, its end row is written as it ended; never sent, it is
 # sent now, under its begin row, with the input it was given
+end_ses() { [ ! -f "$1/session.kv" ] || [ "$(kvf "$1/session.kv" state)" = ended ] || bash "$RUN" stop "$1" > /dev/null 2>&1 || park session_unreadable "cannot end session $(basename "$1")"; }
 take_up() {
   local o d op in ENDED=""; fold_load; o=${F[open]}; [ -n "$o" ] || return 0
   d="$D/sessions/$(field "$o" dir)"; op=$(field "$o" op); in="$d.${op/:/.}"; [ "$(field "$o" how)" != start ] || in="$d.input"; SLICE=$(cut -f3 <<< "$o")
@@ -87,7 +88,7 @@ take_up() {
     *) [ "$(kvf "$d/outcome.kv" step)" != "$(field "$o" step)" ] || ENDED=1
        SENT=1 step "$(field "$o" how)" "$(field "$o" role)" "$d" "$in" ${op:+"op=$op"} ;;
   esac
-  [ "$(field "$o" role)" != reviewer ] || bash "$RUN" stop "$d" > /dev/null 2>&1   # a reviewer is sent nothing more: its sealed result is all that is read
+  [ "$(field "$o" role)" != reviewer ] || end_ses "$d"   # a reviewer is sent nothing more: its sealed result is all that is read
 }
 
 # fresh <role> <prompt> <SLOT=value>...: the step in a fresh session, up to
@@ -145,7 +146,7 @@ redo() {
   prev=$(awk -v s="$from" '$0 == s { print p; f = 1; exit } { p = $0 } END { exit !f }' "$TOPIC/plan/order") \
     || park checkout_failed "slice $from, to be done again, is not in the plan's order"
   if [ -n "$prev" ]; then tip=$(rows_of slice_done "$prev" | tail -1 | cut -f4); else tip=$(rows_of start_check | tail -1 | cut -f4); fi
-  for d in "$D"/sessions/*/; do [ "$(kvf "${d%/}/session.kv" state)" = ended ] || bash "$RUN" stop "${d%/}" > /dev/null 2>&1; done   # nothing writes into the checkout while it is set back
+  for d in "$D"/sessions/*/; do [ -d "$d" ] || continue; end_ses "${d%/}"; done   # nothing writes into the checkout while it is set back
   clean "$TOPIC" "$CO" || park checkout_failed "the topic checkout holds changes or files no gate made; setting the slices from $from aside would lose them"
   # the branch as it was and the ref that keeps it, chosen once and written into the request: a conductor stopped on the way finds both
   [ -n "$(hdr "$D/redo" ref)" ] || { { printf 'head: %s\nref: refs/set-aside/%s/%s.%s\n' "$(git -C "$CO" rev-parse HEAD)" "${KV[branch]}" "$(date +%s)" "$(rows_of redo | grep -c .)"
@@ -229,11 +230,13 @@ same_branch() {
   local tip head old new rd f
   fold_load; tip=${F[tip]}; head=$(git -C "$CO" rev-parse HEAD)
   [ "$head" != "$tip" ] || return 0
-  old=$(git -C "$CO" merge-base "${KV[target]}" "$tip"); new=$(git -C "$CO" merge-base "${KV[target]}" HEAD)
+  old=$(git -C "$CO" merge-base "${KV[target]}" "$tip" 2>/dev/null) && new=$(git -C "$CO" merge-base "${KV[target]}" HEAD 2>/dev/null) \
+    || park adopt_mismatch "cannot compare ${KV[branch]} (${tip:0:12}..${head:0:12}) against ${KV[target]}"
   # a commit pairs with its counterpart when what changed is smaller than the
   # commit itself: at git's default a small commit whose context a resolved
   # conflict changed reads as one gone and one added
-  rd=$(git -C "$CO" range-diff --no-color --creation-factor=100 "$old..$tip" "$new..HEAD" 2>&1)
+  rd=$(git -C "$CO" range-diff --no-color --creation-factor=100 "$old..$tip" "$new..HEAD" 2>&1) \
+    || park adopt_mismatch "cannot compare ${tip:0:12} and ${head:0:12}: $(tail -1 <<< "$rd")"
   # adopted only on the owner's ruling: the branch moved, or he rebased it
   # himself after a rebase that needed him
   if ! answered branch_moved land_conflict rebase_findings; then
@@ -270,7 +273,7 @@ problems() {
     for t in $(tr ',' ' ' <<< "${KV[commit.forbid_trailers]:-}"); do
       git -C "$CO" log -1 --format='%(trailers:only,unfold)' "$c" | grep -qi "^$t:" && echo "commit ${c:0:12}: carries a $t: trailer"
     done
-    while IFS= read -r id; do
+    while IFS= read -r id || [ -n "$id" ]; do
       [ -z "$id" ] || ! grep -qw -- "$id" <<< "$msg" || echo "commit ${c:0:12}: its message names the plan's slice $id, which the product repository does not know"
     done < "$TOPIC/plan/order"
   done
@@ -278,28 +281,28 @@ problems() {
 
 # records <base>: every slice gate green on every commit of the slice; a
 # missing record is made, at HEAD in the topic checkout when it is clean,
-# otherwise in one temporary clean checkout that only moves forward. rc 1:
-# a gate is red; GATE_LOG then names the log.
+# otherwise in a temporary clean checkout of that commit. rc 1: a gate is red;
+# GATE_LOG then names the log.
 records() {
-  local base=$1 c key fp tmp="" missing
+  local base=$1 c c_base key fp missing
   GATE_LOG=""
   for c in $(git -C "$CO" rev-list --reverse "$base..HEAD"); do
+    c_base=$(git -C "$CO" rev-parse -q --verify "$c^^{commit}") || return 1
     missing=""
     for key in "${KV_ORDER[@]}"; do
       case $key in gate.slice.*) ;; *) continue ;; esac
-      fp=$(cmd_fp "${KV[$key]}"); green "$TOPIC" "${key#gate.}" "$c" "$fp" || missing=1
+      fp=$(cmd_fp "${KV[$key]}"); green "$TOPIC" "${key#gate.}" "$c" "$fp" "$c_base" || missing=1
     done
     [ -n "$missing" ] || continue
     if [ "$c" = "$(git -C "$CO" rev-parse HEAD)" ] && clean "$TOPIC" "$CO"; then
       bash "$HERE/gate.sh" "$TOPIC" slice "$CO" > "$D/fill.log" 2>&1 || { GATE_LOG=$(red_log); return 1; }
     else
-      if [ -z "$tmp" ]; then temp_checkout "$c"; tmp=$TMP
-      else git -C "$tmp" checkout -q --detach "$c"; fi
-      bash "$HERE/gate.sh" "$TOPIC" slice "$tmp" --pristine > "$D/fill.log" 2>&1 \
-        || { GATE_LOG=$(red_log); git -C "${KV[repo]}" worktree remove --force "$tmp"; return 1; }
+      temp_checkout "$c"
+      bash "$HERE/gate.sh" "$TOPIC" slice "$TMP" --pristine > "$D/fill.log" 2>&1 \
+        || { GATE_LOG=$(red_log); git -C "${KV[repo]}" worktree remove --force "$TMP"; return 1; }
+      git -C "${KV[repo]}" worktree remove --force "$TMP"
     fi
   done
-  [ -z "$tmp" ] || git -C "${KV[repo]}" worktree remove --force "$tmp"
   return 0
 }
 red_log() { complete "$D/gates.tsv" | awk -F'\t' '$3 != "0"' | tail -1 | cut -f11; }
@@ -312,6 +315,11 @@ recorded() { complete "$D/ledger.tsv" | awk -F'\t' -v g="${F[gen]:-0}" -v k="$1"
 # other goes to IMPL, the kept session, with its input, and when that session
 # is gone or the step failed there, to a fresh one after the item's prompt
 # with the input the step was first sent. Its result is then the sealed one.
+same_cfg() { # <session dir>: session's backend/model/effort still matches delivery/topic.kv for SLICE
+  [ "$(kvf "$1/session.kv" backend)" = "$(role_kv "$SLICE" implementer backend)" ] \
+    && [ "$(kvf "$1/session.kv" model)" = "$(role_kv "$SLICE" implementer model)" ] \
+    && [ "$(kvf "$1/session.kv" effort)" = "$(role_kv "$SLICE" implementer effort)" ]
+}
 keyed() {
   local key=$1 role=$2 d out first; shift 2
   fold_load; read -r d out first <<< "${F[op.$key]:-}"; SES="$D/sessions/$d"; OUTCOME=$out
@@ -320,7 +328,8 @@ keyed() {
     reviewer:*) SEND_OP=$key fresh reviewer "$@" ;;
     implementer:"$IMPL_PROMPT":*) SEND_OP=$key fresh implementer "$IMPL_PROMPT" "${IMPL_SLOTS[@]}" ;;
     *:failed|*:refused) THEN="$D/sessions/$first.${key/:/.}" THEN_KIND=${key%%:*} SEND_OP=$key fresh implementer "$IMPL_PROMPT" "${IMPL_SLOTS[@]}" ;;
-    *) SES=$IMPL; step continue implementer "$IMPL" "$1" "input=${key%%:*}" "op=$key"
+    *) SES=$IMPL; same_cfg "$IMPL" || end_ses "$IMPL"
+       step continue implementer "$IMPL" "$1" "input=${key%%:*}" "op=$key"
        [ "$OUTCOME" != refused ] || THEN=$1 THEN_KIND=${key%%:*} SEND_OP=$key fresh implementer "$IMPL_PROMPT" "${IMPL_SLOTS[@]}" ;;
   esac
   [ "$OUTCOME" = done ] || park sessions_failed "the $role's session failed its ${key%%:*} step: $(basename "$SES")" "$(kvf "$SES/outcome.kv" screen)"
@@ -392,23 +401,25 @@ judge() {
 # review <round>: a fresh reviewer, the later ones with the review before to
 # judge; sets REV, its session, and VERDICT and TOFIX
 review() {
-  local round=$1 head before prompt=$REVIEW r d; local -a more=()
+  local round=$1 head before after_head after prompt=$REVIEW r d; local -a more=()
   STEP=review
   # recorded before this conductor started: fold's review of this round, in this item's scope
   fold_load; r=${F[review.$round]:-}
   if [ -n "$r" ]; then read -r d REV_HEAD _ <<< "$r"; REV="$D/sessions/$d"; judge "$REV"
   else
-    head=$(git -C "$CO" rev-parse HEAD); before=$(git -C "$CO" status --porcelain)
+    head=$(git -C "$CO" rev-parse HEAD) && before=$(git -C "$CO" status --porcelain --untracked-files=all) \
+      || park checkout_failed "cannot read the topic checkout before review"
     [ "$round" -eq 1 ] || { prompt=$REREVIEW; more=(PREV="$REV" FROM="$REV_HEAD"); }
     keyed "review:${F[cuts]}.$round" reviewer "$prompt" SLICE="$SLICE" PLAN="$TOPIC/plan" CHECKOUT="$CO" BASE="$BASE" HEAD="$head" \
       RULES="${KV[rules]:-(the project declares none)}" GATES="$D/gates.tsv" NOTES="$IMPL/notes.md" RULINGS="$(rulings "$SLICE")" \
       PREPARE="${KV[prepare]:-it declares none}" ONTO="$ONTO" OLD_BASE="$OLD_BASE" BEFORE="$BEFORE" ITEM="$ITEM" SPEC="$SPEC" "${more[@]}"
-    [ "$(git -C "$CO" rev-parse HEAD)" = "$head" ] && [ "$(git -C "$CO" status --porcelain)" = "$before" ] \
+    after_head=$(git -C "$CO" rev-parse HEAD) && after=$(git -C "$CO" status --porcelain --untracked-files=all) \
+      && [ "$after_head" = "$head" ] && [ "$after" = "$before" ] \
       || park reviewer_changed_code "the reviewer of $ITEM changed the checkout; review sessions read and do not write"
     REV=$SES; REV_HEAD=$head; judge "$REV"
     ledger review "$SLICE" "round=$round" "verdict=$VERDICT" "dir=$(basename "$REV")" "head=$head"
   fi
-  bash "$RUN" stop "$REV" > /dev/null 2>&1         # its verdict is recorded; a next round reads its files, not its session
+  end_ses "$REV"                                    # its verdict is recorded; a next round reads its files, not its session
   [ "$VERDICT" != plan_amend ] || amend reviewer "the reviewer of $ITEM, in full in $REV/amend.md: $(head -c 2000 "$REV/amend.md" 2>/dev/null)"
 }
 
@@ -495,7 +506,7 @@ reviews() {
 same_workflow() {
   local wt; wt=$(kvf "$D/workflow" path)
   [ "$(kvf "$D/workflow" commit)" = in-place ] && return 0
-  [ "$(git -C "$wt" rev-parse HEAD 2>/dev/null)" = "$(kvf "$D/workflow" commit)" ] && [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ]
+  [ "$(git -C "$wt" rev-parse HEAD 2>/dev/null)" = "$(kvf "$D/workflow" commit)" ] && git_clean "$wt"
 }
 
 slice() {
@@ -518,7 +529,7 @@ slice() {
   publish; ledger slice_done "$SLICE"
 }
 # publish: the item's implementer ends, and its notes join delivery/notes.md once, whole or not at all
-publish() { bash "$RUN" stop "$IMPL" > /dev/null 2>&1; [ ! -s "$IMPL/notes.md" ] || grep -qxF "## $ITEM, $(basename "$IMPL")" "$D/notes.md" 2> /dev/null \
+publish() { end_ses "$IMPL"; [ ! -s "$IMPL/notes.md" ] || grep -qxF "## $ITEM, $(basename "$IMPL")" "$D/notes.md" 2> /dev/null \
   || { { cat "$D/notes.md" 2> /dev/null; printf '\n## %s, %s\n\n' "$ITEM" "$(basename "$IMPL")"; cat "$IMPL/notes.md"; } > "$D/notes.md.tmp" && mv "$D/notes.md.tmp" "$D/notes.md"; } || exit 30; }
 
 # --- aligning the topic with its target -------------------------------------------
@@ -562,7 +573,7 @@ align() {
     git -C "$CO" rebase --abort
   fi
   RESOLVED=1; begin; reviews
-  bash "$RUN" stop "$IMPL" > /dev/null 2>&1
+  end_ses "$IMPL"
   rebase_end
 }
 abort_rebase() { local g; g=$(git -C "$CO" rev-parse --git-dir); [ ! -d "$g/rebase-merge" ] && [ ! -d "$g/rebase-apply" ] || git -C "$CO" rebase --abort; }
@@ -613,7 +624,9 @@ mend() {
 # was aligned and gated, not to a target that may move afterwards.
 # final_green -> rc 0 when each final gate declared now is recorded green on the branch as it is now, and the last
 # final gate since the slices were last done, redone or adopted ran on it and was green
-final_green() { local k h; h=$(git -C "$CO" rev-parse HEAD); for k in "${KV_ORDER[@]}"; do case $k in gate.final.*) green "$TOPIC" "${k#gate.}" "$h" "$(cmd_fp "${KV[$k]}")" || return 1 ;; esac; done
+final_green() { local k h base; h=$(git -C "$CO" rev-parse HEAD) && base=$(git -C "$CO" merge-base "$ONTO" "$h") || return 1
+  [ "$base" != "$h" ] || base=""                    # target already fast-forwarded to HEAD (crash before ledger landed)
+  for k in "${KV_ORDER[@]}"; do case $k in gate.final.*) green "$TOPIC" "${k#gate.}" "$h" "$(cmd_fp "${KV[$k]}")" "$base" || return 1 ;; esac; done
   fold_load; [ "${F[final]}" = "green $h" ]; }
 # withdraw: the owner's approval no longer holds; a conductor that cannot remove it stops before it could land on it
 withdraw() { rm -f "$D/approved" 2> /dev/null; [ ! -e "$D/approved" ] || { echo "$PROG: cannot withdraw the approval $D/approved" >&2; exit 30; }; }

@@ -103,10 +103,14 @@ case $KIND in
     [ -n "$last" ] || die "the $LENS lens has no review to re-read from"
     SLOT[BASELINE]="$last/plan.read"
     case $LENS in                                  # the part of the plan the lens answers for
-      meta) SLOT[OWNS]="\`context.md\`" ;;
-      arch) SLOT[OWNS]="\`invariants.md\`, \`order\`, frozen files under \`plan/\`, each slice's header but its estimates, and slices added or removed" ;;
-      diff) SLOT[OWNS]="the whole plan" ;;
-      *)    SLOT[OWNS]="nothing: this lens answers for no part of the plan" ;;
+      meta) SLOT[OWNS]="\`context.md\`"
+            SLOT[SOURCES]="; the design, ${SLOT[DESIGN]}, to check the owner's words, forks or shared understanding" ;;
+      arch) SLOT[OWNS]="\`invariants.md\`, \`order\`, frozen files under \`plan/\`, each slice's header but its estimates, and slices added or removed"
+            SLOT[SOURCES]="" ;;
+      diff) SLOT[OWNS]="the whole plan"
+            SLOT[SOURCES]="; why the plan was handed back, $TOPIC/plan.amend" ;;
+      *)    SLOT[OWNS]="nothing: this lens answers for no part of the plan"
+            SLOT[SOURCES]="" ;;
     esac
     list=""                                        # those still open: a closed one is not judged again
     while IFS=$'\t' read -r id state d why; do

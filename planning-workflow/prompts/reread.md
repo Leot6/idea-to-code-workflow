@@ -18,7 +18,7 @@ Read to the end:
 - `context.md` and every other part of the plan that serves what a change
   serves, where a judgement needs them; the decision record, {DECISIONS},
   to check a changed line against what the owner signed; the fact table,
-  {FACTS}, for a row a change or an answer cites.
+  {FACTS}, for a row a change or an answer cites{SOURCES}.
 - the code, where a judgement needs it, at the review checkouts:
 {PINS}
 

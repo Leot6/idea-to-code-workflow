@@ -609,6 +609,8 @@ D="$TP/planning/sessions/reread-meta-1"
 filled "$D/input.1.md" reread.md OWNS='`context.md`' && ok "it is told the part of the plan its lens answers for" || no "it is told the part of the plan its lens answers for"
 grep -q "review-meta-2/findings/meta-7.md" "$D/input.1.md" && filled "$D/input.1.md" findings-form.md LENS=meta NEXT=8 && grep -q "review-meta-2/plan.read" "$D/input.1.md" \
   && ok "its input names the findings to judge, the copy to compare with and its next finding's number" || no "its input names the findings to judge, the copy to compare with and its next finding's number"
+grep -qF "$TP/planning/design.md" "$D/input.1.md" && ! grep -qF "plan.amend" "$D/input.1.md" \
+  && ok "a meta re-read receives design.md for the owner's words and forks" || no "a meta re-read receives design.md for the owner's words and forks"
 gate; expect "and closes the finding" 0
 cat > "$T/scenario" <<'EOF'
 turn() { result status=done; end_turn; }
@@ -642,6 +644,8 @@ fresh; S="$TP/planning/sessions"; echo r > "$T/t$N/rules.md"; printf 'rules=%s\n
 run bash "$DISPATCH" "$TP" execution; is "rules that changed have each slice walked whole, with no copy to compare" "$(entry "$S/execution-3/input.1.md" s1 | grep -c plan.read)" 0
 filled "$S/execution-3/input.1.md" execution.md RULES="$T/t$N/rules.md" && ok "and the read is given the project's rules file" || no "and the read is given the project's rules file"
 run bash "$DISPATCH" "$TP" review arch; filled "$S/review-arch-2/input.1.md" review-arch.md RULES="$T/t$N/rules.md" && ok "as is the architecture review, to hold what the plan fixes against" || no "as is the architecture review, to hold what the plan fixes against"
+printf 'turn() { result status=done; end_turn; }\n' > "$T/scenario"; run bash "$DISPATCH" "$TP" reread arch
+! grep -qF "design.md" "$S/reread-arch-1/input.1.md" && ! grep -qF "plan.amend" "$S/reread-arch-1/input.1.md" && ok "an architecture re-read receives neither design.md nor plan.amend" || no "an architecture re-read receives neither design.md nor plan.amend"
 chmod a-r "$T/t$N/rules.md"; refuses "nor is an execution read sent while the rules file cannot be read" execution; chmod u+r "$T/t$N/rules.md"
 fresh; printf '\nmore\n' >> "$PLAN/slices/s1.md"; H3=$(hash_of "$TP")
 cat > "$T/scenario" <<'EOF'
@@ -736,6 +740,7 @@ amended; CLOCK=1500; ses "$TP" review-diff-0 review diff "$H" finding.diff-3=blo
 run bash "$DISPATCH" "$TP" reread diff; expect "an amendment's re-read is dispatched" 0 "done"
 E=$(ls -d "$TP"/planning/sessions/reread-diff-* | tail -1)
 ! grep -q "review-diff-0" "$E/input.1.md" && filled "$E/input.1.md" findings-form.md LENS=diff NEXT=4 && ok "with the findings since the convergence to judge, and numbers that go on from every earlier one" || no "with the findings since the convergence to judge, and numbers that go on from every earlier one"
+grep -qF "$TP/plan.amend" "$E/input.1.md" && ! grep -qF "design.md" "$E/input.1.md" && ok "an amendment re-read receives plan.amend and not design.md" || no "an amendment re-read receives plan.amend and not design.md"
 amended; rm -rf "$TP/planning/converged"
 refuses "a difference review with no copy of the plan that converged is refused" review diff
 amended; edit "$TP/plan.amend" "s/^base: .*/base: $BESIDE/; s/^tip: .*/tip: $BESIDE/"

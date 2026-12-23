@@ -47,9 +47,13 @@ Templates for the files you write are in `templates/`.
 - **Look outward and preserve what cannot be re-derived.** For a design part
   or a fork with no precedent in the repository, look for how others solved it
   (published designs, well-known projects) and say what you took from where.
-  Prefer existing repository code, standard libraries or already-adopted
-  mature tools over bespoke generic machinery, and put lasting detail in
-  irreducible assets (`contract/PLAN.md`, "The plan").
+  Compare what each reference guarantees, for which unit, and what it leaves
+  out, not only its mechanism; verify against the code that the underlying
+  tool or the plan's own change actually delivers the promised unit. A part
+  that promises more than a reference gives names the supported-use failure
+  that needs it. Prefer existing repository code, standard libraries or
+  already-adopted mature tools over bespoke generic machinery, and put lasting
+  detail in irreducible assets (`contract/PLAN.md`, "The plan").
 - **Necessary and sufficient.** Propose what the core need requires within
   the project's supported use, declared trust boundary and ownership rules
   (`contract/PLAN.md`, "The plan"): no guard, flag, compatibility layer or
@@ -243,8 +247,10 @@ answers out and pre-land neither. One that would change the table is a fork
 and is settled first. Several sessions may draft; they share `decisions.md`.
 
 When a change touches an external contract, a persisted format or something
-hard to undo, list the consumers' repositories in `facts.md`, tell the
-reviewers they are in scope, and write "Compatibility and rollback" in
+hard to undo, record a review checkout for each local consumer repository as
+a pin (§1; anchors stay on the product repository) so every reviewer sees it
+in `{PINS}`, record consumer behaviour facts in `facts.md`, and name the
+consumers and migration path under "Compatibility and rollback" in
 `context.md`.
 
 ## 7. Review
@@ -394,10 +400,12 @@ Delivery hands the plan back by writing `plan.amend` (`contract/PLAN.md`).
   add`); the facts on those anchors are unverified again and go to a fresh
   verifier.
 - One fresh session reads the difference between the converged plan and the
-  amended one: `dispatch.sh <topic> review diff`. It asks whether the change
-  touches what the owner decided or collides with the other slices, and
-  traces the `## Why` of each added or changed slice. Its blocking findings
-  are closed like any lens's, by `… reread diff`.
+  amended one: `dispatch.sh <topic> review diff`. It checks that the change
+  resolves why `plan.amend` came back, touches nothing the owner decided,
+  collides with no other slice, traces the `## Why` of each added or changed
+  slice, and checks project rules, file limits, risk marks, and added or
+  changed guarantees. Its blocking findings are closed like any lens's, by
+  `… reread diff`.
 - The execution read walks the slices not yet completed whose inputs
   changed, as in "Converge".
 - The same gate applies, with three differences: the one lens is `diff`;

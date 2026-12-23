@@ -9,6 +9,8 @@ Read to the end:
   difference in full (`diff -ru {OLD} {PLAN}`), and each changed or new
   slice whole. The format is described in {CONTRACT}.
 - the decision record, {DECISIONS}.
+- the project's rules file, and the rules for writing code that it points
+  to: {RULES}
 - the fact table, {FACTS}, for a row the changed text cites.
 - the code the changed slices name, at the review checkouts:
 {PINS}
@@ -23,13 +25,29 @@ requirement that holds anyway, one the plan does not need, or a statement
 about the code that the code does not bear out, is a finding. Then look for
 these:
 
+- **The hand-back.** Does the amendment actually resolve why `{AMEND}`
+  handed the plan back, rather than leaving the same failure or moving it to
+  another slice?
 - **What the owner decided.** Does the change touch the core need, the
   scope, or anything a signed decision settled, without a row that overturns
-  it?
+  it? Re-derive against the code any code fact a new signed decision asserts.
 - **Completed work.** The slices `plan.amend` lists as done may not change
   and stay first in `order`; a change to what they do must be a new slice.
 - **Collisions.** Does a changed or new slice contradict, duplicate or
   starve one that did not change: an interface it alters, an order it
   breaks, a guarantee it no longer keeps?
+- **Structure, rules and guarantees.** For each added or changed in-scope
+  line, verify a realizing slice or `## Before landing` line (noting any
+  mismatch with `## Coverage`). For each added or changed slice: it fixes
+  nothing `{RULES}` forbids (quoting the rule); it touches at most
+  {MAX_FILES} files (half when `risk: high`); and it carries `risk: high`
+  when it makes a semantic decision across several parts, changes the build
+  at run time, widens an external interface, or touches "Compatibility and
+  rollback". For each added or changed guarantee in `invariants.md`: a slice
+  implements it, the combined related tests fail on a nearly-right
+  implementation that breaks it, and the underlying tool or the slice's
+  change actually delivers the promised unit (`if left as is: …`) while the
+  need requires that unit rather than a coarser one already on hand
+  (`without it: …`).
 
 {FINDINGS_FORM}

@@ -10,7 +10,10 @@ Read whole:
   outcomes;
 - the project's rules file: {RULES};
 - the gate records, `{GATES}` (one line per run: a gate, its exit code, the
-  commit it ran on), and the owner's rulings for this slice: {RULINGS};
+  commit it ran on), the owner's rulings for this slice: {RULINGS}, and what
+  earlier slices or an owner `redo` left in `{PRIOR_NOTES}`, if it exists
+  (`## Done again from …` sections are owner instructions; earlier slice notes
+  are context, not authority over the plan);
 - the change, `git -C {CHECKOUT} diff {BASE}..{HEAD}`, commit by commit.
 
 Read the repository at `{HEAD}`, not only the diff: who else calls or reads

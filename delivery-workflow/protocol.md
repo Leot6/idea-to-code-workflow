@@ -61,7 +61,8 @@ commit, which must be green before any change.
 **Each slice**, in the plan's order:
 
 1. The implementer, a fresh session, gets the slice, `context.md`,
-   `invariants.md`, the rules file, the project's limits, the gate command,
+   `invariants.md`, the rules file, the commit-message rules, the project's
+   limits, the gate command,
    the notes earlier slices left, and the rulings that bind the slice
    (`prompts/implement.md`). It makes the slice's commits, runs the slice
    gates after each, and answers `done`, `blocked` (with a question for the
@@ -74,7 +75,8 @@ commit, which must be green before any change.
    the checkout clean. What fails goes back to the implementer's session
    (`prompts/repair.md`), twice at most. Fewer commits than the slice lists:
    the implementer is asked once (`prompts/count.md`).
-3. A reviewer, a fresh session, reviews the slice (`prompts/review.md`).
+3. A reviewer, a fresh session, reviews the slice (`prompts/review.md`), with
+   its active rulings and prior/redo notes (`delivery/notes.md`).
    Blocking findings go back to the implementer (`prompts/fix.md`); a second
    fresh reviewer judges the fix (`prompts/rereview.md`); still blocking, the
    topic parks, and the owner accepts what is left or says what to do: the
@@ -95,7 +97,8 @@ that message after it, and goes on from the commits already made and from
 upstream when that is ahead (read with a 30-second `fetch`; diverged, the
 topic parks). If the target moved, the branch is rebased onto it. Without
 conflicts nothing is reviewed again. With conflicts, the rebase is aborted
-and done as a slice is, with prompts of its own: a session rebases, keeping
+and done as a slice is, with prompts of its own and the landing's active
+rulings: a session rebases, keeping
 every commit, subject and order (`prompts/rebase.md`); a reviewer reads
 `git range-diff` of what the resolution changed (`prompts/rebase-review.md`);
 a fix is folded into the commit it changes (`prompts/rebase-fix.md`); the

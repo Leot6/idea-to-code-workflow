@@ -238,6 +238,14 @@ rulings() {
   for f in $(active_rulings "$1" topic); do out+="${out:+, }\`$D/rulings/$f\`"; done
   printf '%s' "${out:-none}"
 }
+# commit_rules -> commit-message rules declared in topic.kv, or "none"
+commit_rules() {
+  local out=""
+  [ -z "${KV[commit.subject_regex]:-}" ] || out+="commit.subject_regex=${KV[commit.subject_regex]}"
+  [ -z "${KV[commit.trailers]:-}" ] || out+="${out:+, }commit.trailers=${KV[commit.trailers]}"
+  [ -z "${KV[commit.forbid_trailers]:-}" ] || out+="${out:+, }commit.forbid_trailers=${KV[commit.forbid_trailers]}"
+  printf '%s' "${out:-none}"
+}
 
 # same_branch: the topic branch is where the ledger left it (during a rebase,
 # where the rebase's own last step left it). When it is not, the topic parks
@@ -284,7 +292,7 @@ problems() {
   for c in $(git -C "$CO" rev-list --reverse "$base..HEAD" 2>/dev/null); do
     msg=$(git -C "$CO" log -1 --format=%B "$c")
     [ -z "${KV[commit.subject_regex]:-}" ] || head -1 <<< "$msg" | grep -qE -- "${KV[commit.subject_regex]}" \
-      || echo "commit ${c:0:12}: its subject does not match commit.subject_regex"
+      || echo "commit ${c:0:12}: its subject does not match commit.subject_regex (${KV[commit.subject_regex]})"
     for t in $(tr ',' ' ' <<< "${KV[commit.trailers]:-}"); do
       git -C "$CO" log -1 --format='%(trailers:only,unfold)' "$c" | grep -qi "^$t:" || echo "commit ${c:0:12}: no $t: trailer"
     done
@@ -435,7 +443,7 @@ review() {
       || park checkout_failed "cannot read the topic checkout before review"
     [ "$round" -eq 1 ] || { prompt=$REREVIEW; more=(PREV="$REV" FROM="$REV_HEAD"); }
     keyed "review:${F[cuts]}.$round" reviewer "$prompt" SLICE="$SLICE" PLAN="$TOPIC/plan" CHECKOUT="$CO" BASE="$BASE" HEAD="$head" \
-      RULES="${KV[rules]:-(the project declares none)}" GATES="$D/gates.tsv" NOTES="$IMPL/notes.md" RULINGS="$(rulings "$SLICE")" \
+      RULES="${KV[rules]:-(the project declares none)}" GATES="$D/gates.tsv" NOTES="$IMPL/notes.md" PRIOR_NOTES="$D/notes.md" RULINGS="$(rulings "$SLICE")" \
       PREPARE="${KV[prepare]:-it declares none}" ONTO="$ONTO" OLD_BASE="$OLD_BASE" BEFORE="$BEFORE" ITEM="$ITEM" SPEC="$SPEC" "${more[@]}"
     after_head=$(git -C "$CO" rev-parse HEAD) && after=$(git -C "$CO" status --porcelain --untracked-files=all) \
       && [ "$after_head" = "$head" ] && [ "$after" = "$before" ] \
@@ -485,7 +493,7 @@ ruled() {
 begin() {
   local c r
   IMPL_SLOTS=(SLICE="$SLICE" PLAN="$TOPIC/plan" CHECKOUT="$CO" BASE="$BASE" BRANCH="${KV[branch]}" ONTO="$ONTO" BEFORE="$BEFORE"
-    RULES="${KV[rules]:-(the project declares none)}" CAP_COMMIT="${KV[cap.commit_lines]:-none}" CAP_FILE="${KV[cap.file_lines]:-none}"
+    RULES="${KV[rules]:-(the project declares none)}" COMMIT_RULES="$(commit_rules)" CAP_COMMIT="${KV[cap.commit_lines]:-none}" CAP_FILE="${KV[cap.file_lines]:-none}"
     GATE="bash $HERE/gate.sh $TOPIC slice $CO" NOTES="$D/notes.md" RULINGS="$(rulings "$SLICE")" LOG="$LOG" PROGRESS="$D/progress/$SLICE.md")
   fold_load; read -r IMPL _ c <<< "${F[impl]}"; IMPL="$D/sessions/$IMPL"; keyed "${c:-$IMPL_PROMPT}" implementer; IMPL=$SES
   # the plan came back amended while this slice was under way: its implementer

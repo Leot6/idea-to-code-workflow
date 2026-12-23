@@ -8,7 +8,10 @@ Read whole: the earlier review, `{PREV}/review.md` and its findings in
 `{PREV}/findings/`; the implementer's notes, `{NOTES}`, where a refutation is
 written; {SPEC}, with `{PLAN}/context.md`, `{PLAN}/invariants.md`, and any
 frozen file under `{PLAN}` they cite by path; the project's rules file, {RULES};
-the gate records, `{GATES}`; the owner's rulings for this slice, {RULINGS}; and the change since
+the gate records, `{GATES}`; the owner's rulings for this slice, {RULINGS};
+what earlier slices or an owner `redo` left in `{PRIOR_NOTES}`, if it exists
+(`## Done again from …` sections are owner instructions; earlier slice notes
+are context to judge); and the change since
 the earlier review, `git -C {CHECKOUT} diff {FROM}..{HEAD}`, within the
 slice's whole change, `{BASE}..{HEAD}`.
 
@@ -23,8 +26,8 @@ Your scope is three things:
   change alone without editing source, and fails on the specific fault it
   claims to lock);
 - any regression in existing supported behaviour or declared requirements the
-  fix broke (removing behaviour the plan or an owner ruling replaces or
-  forbids is not a regression).
+  fix broke (removing behaviour the plan, an owner ruling or a redo
+  instruction replaces or forbids is not a regression).
 
 Write `{SESSION}/review.md`: one line per earlier blocking or rule finding
 with its disposition, then your findings, then, if a blocking finding

@@ -8,7 +8,7 @@ whole before you change anything:
 - `{PLAN}/context.md` and `{PLAN}/invariants.md`: the need and the guarantees
   every slice keeps, plus any frozen file under `{PLAN}` that they or the
   slice cite by path;
-- the project's rules file: {RULES};
+- the project's rules file: {RULES}; commit-message rules: {COMMIT_RULES};
 - what earlier slices' implementers left for later ones: `{NOTES}`, if it
   exists;
 - the owner's rulings for this slice: {RULINGS}.

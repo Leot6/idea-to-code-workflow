@@ -443,13 +443,13 @@ fixer() { # <first commit's arguments> <the amend's arguments>
 }
 topic t8; setkv 'commit.subject_regex=^[A-Z]'; fixer '-m "add a line"' '-m "Add a line"'
 run bash "$CONDUCTOR" "$TP"; expect "a subject that does not match the project's pattern is sent back" 0
-is "and lands only once it matches" "$(git -C "$CO" log -1 --format=%s t8)" "Add a line"
+is "and lands only once it matches, with the pattern shown upfront and on repair" "$(git -C "$CO" log -1 --format=%s t8) $(grep -cF 'commit.subject_regex=^[A-Z]' "$TP/delivery/sessions/s1-implementer-1/input.1.md") $(grep -cF '^[A-Z]' "$TP/delivery/sessions/s1-implementer-1.repair.1")" "Add a line 1 1"
 topic t9; setkv 'commit.trailers=Signed-off-by'; fixer '-m "add a line"' '--no-edit -s'
 run bash "$CONDUCTOR" "$TP"; expect "a commit without a trailer the project requires is sent back" 0
-is "and lands only with it" "$(git -C "$CO" log -1 --format='%(trailers:key=Signed-off-by,valueonly)' t9 | grep -c .)" "1"
+is "and lands only with it, shown upfront" "$(git -C "$CO" log -1 --format='%(trailers:key=Signed-off-by,valueonly)' t9 | grep -c .) $(grep -cF 'commit.trailers=Signed-off-by' "$TP/delivery/sessions/s1-implementer-1/input.1.md")" "1 1"
 topic t10; setkv 'commit.forbid_trailers=Co-Authored-By'; fixer '-m "add a line" -m "Co-Authored-By: x <x@example.invalid>"' '-m "add a line"'
 run bash "$CONDUCTOR" "$TP"; expect "a commit with a trailer the project forbids is sent back" 0
-is "and lands only without it" "$(git -C "$CO" log -1 --format=%B t10 | grep -ci co-authored-by)" "0"
+is "and lands only without it, shown upfront" "$(git -C "$CO" log -1 --format=%B t10 | grep -ci co-authored-by) $(grep -cF 'commit.forbid_trailers=Co-Authored-By' "$TP/delivery/sessions/s1-implementer-1/input.1.md")" "0 1"
 topic t11 grow; fixer '-m "grow the file"' '-m "add a line"'
 run bash "$CONDUCTOR" "$TP"; expect "a commit message that names a slice of the plan is sent back" 0
 is "and lands only without the name" "$(git -C "$CO" log -1 --format=%s t11)" "add a line"
@@ -714,6 +714,8 @@ run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --text "new s2 rule" > /d
 run bash "$CONDUCTOR" "$TP"; expect "redone s2 reaches approval" 0
 is "new s2 sessions get topic and new s2 rulings, never old s2 ruling" \
   "$(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/s2-implementer-2/input.1.md") $(grep -c 'rulings/s2\.1\.md' "$TP/delivery/sessions/s2-implementer-2/input.1.md") $(grep -c 'rulings/s2\.2\.md' "$TP/delivery/sessions/s2-reviewer-6/input.1.md") $(grep -c 'rulings/s2\.1\.md' "$TP/delivery/sessions/s2-reviewer-6/input.1.md")" "1 0 1 0"
+is "post-redo review and rereview both receive delivery/notes.md while keeping the current implementer notes path" \
+  "$(grep -cF "$TP/delivery/notes.md" "$TP/delivery/sessions/s2-reviewer-4/input.1.md") $(grep -cF "$TP/delivery/notes.md" "$TP/delivery/sessions/s2-reviewer-5/input.1.md") $(grep -cF "$TP/delivery/sessions/s2-implementer-2/notes.md" "$TP/delivery/sessions/s2-reviewer-4/input.1.md")" "1 1 1"
 is "notes.md keeps s1 and its custom heading, drops old s2 and old mend, and uses the stricter redo wording" \
   "$(grep -c 'from s1' "$TP/delivery/notes.md") $(grep -c '^## custom heading$' "$TP/delivery/notes.md") $(grep -c 'NEW s2' "$TP/delivery/notes.md") $(grep -c 'OLD s2' "$TP/delivery/notes.md") $(grep -c 'OLD mend' "$TP/delivery/notes.md") $(grep -c 'take from it only what the plan or the words above ask for' "$TP/delivery/notes.md")" "1 1 1 0 0 1"
 L84=$(bash "$LAUNCH" status "$TP" --land)
@@ -818,10 +820,13 @@ run bash "$LAUNCH" status "$TP" --land
 is "the accepted rebase findings are recorded and shown to the owner" \
   "$(awk -F'\t' '$2 == "accepted" { n++ } END { print n+0 }' "$TP/delivery/ledger.tsv") $(grep -c 'slice land: t' <<< "$OUT") $(grep -c 'accepted by land\.' <<< "$OUT")" "1 1 1"
 topic t106; acting "$against"
+mkdir -p "$TP/delivery/rulings"; printf 'park: p0\nscope: topic\n\nkeep topic rule\n' > "$TP/delivery/rulings/topic.1.md"
 reviewer "turn() { case \$(basename \"\$DIR\") in land-reviewer-[12]) $(finding 1 blocking) result status=done verdict=findings finding.1=blocking ;; *) result status=done verdict=conforms ;; esac; end_turn; }"
 run bash "$CONDUCTOR" "$TP"; rule_ok; run bash "$CONDUCTOR" "$TP"
 is "a plain ruling on it is fixed as ruled, folded, and a fresh review judges again" \
   "$RC $(kinds | grep -c accepted) $(session_dirs land reviewer) $(grep -c 'rulings/land\.' "$TP/delivery/sessions/land-implementer-1.fix.land-reviewer-2") $(git -C "$CO" rev-list --count main..HEAD)" "0 0 3 1 1"
+is "rebase implementer, review and rereview each receive active landing rulings" \
+  "$(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/land-implementer-1/input.1.md") $(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/land-reviewer-1/input.1.md") $(grep -c 'rulings/land\.' "$TP/delivery/sessions/land-reviewer-3/input.1.md") $(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/land-reviewer-3/input.1.md")" "1 1 1 1"
 topic t58; implementer "turn() { case \$(basename \"\$DIR\") in
     land-*) printf 'which side?\\n' > \"\$DIR/question.md\"; result status=blocked ;;
     *) printf 'x\\n' >> a.txt; git commit -q -am 'add a line'; ( cd '$T/t58-repo' && $against ); result status=done ;;
@@ -966,8 +971,9 @@ is "with the pin back it is adopted: the new base has no region of the topic bra
 fi; section_end
 if section landing; then
 echo "the landing"
-topic t17; subst 's/^gate.final.lines=.*/gate.final.lines=false/' "$TP/topic.kv" "$TP/delivery/topic.kv"
+topic t17; setkv 'commit.subject_regex=.'; subst 's/^gate.final.lines=.*/gate.final.lines=false/' "$TP/topic.kv" "$TP/delivery/topic.kv"
 run bash "$CONDUCTOR" "$TP"; is "a final gate red on the topic's last commit, and red again once repaired, hands the plan back and asks for no approval" "$RC $(kvf "$TP/delivery/park" reason) $(hdr_cause "$TP/plan.amend") $(kinds | grep -c await_approval) $(finals)" "20 plan_amend final_gate 0 red repaired red "
+is "final repair receives commit rules and prior notes path" "$(grep -cF 'commit.subject_regex=.' "$TP/delivery/sessions/land-implementer-1/input.1.md") $(grep -cF "$TP/delivery/notes.md" "$TP/delivery/sessions/land-implementer-1/input.1.md")" "1 1"
 topic t119; subst 's/^gate.final.lines=.*/gate.final.lines=test -e built/' "$TP/topic.kv" "$TP/delivery/topic.kv"
 implementer "turn() { case \$DIR in */land-*) : > built; bash \"\$RUNNER/../delivery-workflow/gate.sh\" \"\$DIR/../../..\" final \"\$PWD\" main > /dev/null ;;
     *) echo built > .gitignore; echo x >> a.txt; git add .gitignore; git commit -q -am x ;; esac; result status=done; end_turn; }"

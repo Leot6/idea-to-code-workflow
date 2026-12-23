@@ -2,7 +2,8 @@
 
 Every slice of this topic is done and reviewed. The target branch has moved,
 and a plain rebase of the topic branch `{BRANCH}` onto `{ONTO}` stopped on
-conflicts. You work in `{CHECKOUT}`; the branch was at `{BEFORE}`.
+conflicts. You work in `{CHECKOUT}`; the branch was at `{BEFORE}`. Owner's
+rulings in force for this landing: {RULINGS}.
 
 Rebase it: `git -C {CHECKOUT} rebase {ONTO}`, or go on with the rebase that
 `git status` shows under way, begun by a session before you; resolve each

@@ -111,6 +111,7 @@ fresh() {
   for ((a = 1; a <= ATTEMPTS; a++)); do
     stop_requested
     SES=$(new_dir "$role"); mkdir -p "$SES" || exit 30
+    [ -z "${THEN_FROM:-}" ] || [ ! -s "$THEN_FROM/notes.md" ] || cp -f "$THEN_FROM/notes.md" "$SES/notes.md" || exit 30
     render "$prompt" "$SES" "$@" > "$SES.input" || exit 30
     [ -z "${THEN:-}" ] || { printf '\n'; SES="$SES" THEN_FROM="${THEN_FROM:-}" perl -pe 's/`\Q$ENV{THEN_FROM}\E\/(notes|question|amend)\.md`/`$ENV{SES}\/$1.md`/g if length $ENV{THEN_FROM}' "$THEN"; } >> "$SES.input" || exit 30
     step start "$role" "$SES" "$SES.input" "input=${THEN_KIND:-$prompt}" "attempt=$a" "${op[@]}"

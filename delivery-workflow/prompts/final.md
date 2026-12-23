@@ -12,8 +12,9 @@ weakened. A cause outside `{CHECKOUT}`, such as a service the gate needs,
 another repository or the machine, takes no commit and is not yours to
 change: ask the owner. Read `{LOG}`, and the output of a build or test you
 run yourself, which you send to a file in `{SESSION}`, only for the exit code
-and the lines that say what failed. Write what you found to
-`{SESSION}/notes.md`, then `{SESSION}/result.kv`: `status=done`;
+and the lines that say what failed. Append what you found to
+`{SESSION}/notes.md` (keep earlier entries if it already exists), then
+`{SESSION}/result.kv`: `status=done`;
 `status=blocked` with a question for the owner in `{SESSION}/question.md`, as
 Why, How and What, led by one short case with its numbers, in plain words,
 traced through each option to its result and its cost; or

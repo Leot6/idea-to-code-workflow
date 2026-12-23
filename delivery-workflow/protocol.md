@@ -89,9 +89,10 @@ commit, which must be green before any change.
    soon as its verdict is recorded.
 
 The implementer's session is kept through its slice: repairs, fixes and a
-ruling go to it. When it is gone, a fresh one gets the slice's prompt with
-that message after it, and goes on from the commits already made and from
-`delivery/progress/<slice>.md`, the progress each session of the slice keeps.
+ruling go to it. When it is gone, a fresh one inherits its notes, gets the
+slice's prompt with that message after it, and goes on from the commits already
+made and from `delivery/progress/<slice>.md`, the progress each session of the
+slice keeps.
 
 **The landing.** The topic is aligned with the target: the target, or its
 upstream when that is ahead (read with a 30-second `fetch`; diverged, the

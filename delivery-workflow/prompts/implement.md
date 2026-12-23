@@ -84,7 +84,8 @@ better way than the plan's is handed over too, not taken. The slice's
 and hand the case over when it arises and the default does not fit.
 
 **Your result.** First, if you have anything for whoever reads your work
-next, write `{SESSION}/notes.md`: where you departed from the plan, what you
+next, append to `{SESSION}/notes.md` (it may hold what an earlier session
+left; keep earlier entries): where you departed from the plan, what you
 could not verify, what a later slice needs to know, and why if the change grew
 well beyond the slice's rough size. Then, last of all, write
 `{SESSION}/result.kv` with one of:

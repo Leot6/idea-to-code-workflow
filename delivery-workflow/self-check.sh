@@ -398,6 +398,13 @@ is "a ruled fix its session failed is made by a fresh one, and the park that cam
 is "the fresh fallback rewrites old-session output paths in the replayed ruled fix while keeping the original sidecar" \
   "$(grep -cE 's1-implementer-1/(notes|question|amend)\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/notes\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/question\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/amend\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-1/notes\.md' "$TP/delivery/sessions/s1-implementer-1.fix.s1-reviewer-2")" \
   "0 2 2 2 1"
+topic t115b
+reviewer "turn() { if [ \"\$(basename \"\$DIR\")\" = s1-reviewer-1 ]; then $(finding 1 blocking) result status=done verdict=findings finding.1=blocking; else result status=done verdict=conforms; fi; end_turn; }"
+implementer 'turn() { [ "$(basename "$DIR"):$1" != s1-implementer-1:2 ] || return 0; printf "x\n" >> a.txt; git commit -q -am "add line $1"; printf "%s\n" "$(basename "$DIR") note" >> "$DIR/notes.md"; result status=done; end_turn; }'
+run bash "$CONDUCTOR" "$TP"; answered; run bash "$CONDUCTOR" "$TP"
+is "fresh fallback carries prior session notes into the replacement and publishes them once" \
+  "$RC $(grep -c '^s1-implementer-1 note$' "$TP/delivery/sessions/s1-implementer-2/notes.md") $(grep -c '^s1-implementer-1 note$' "$TP/delivery/notes.md") $(grep -c '^s1-implementer-2 note$' "$TP/delivery/notes.md")" \
+  "0 1 1 1"
 topic t62; reviewer "$blocks_twice"
 implementer 'turn() { if [ "$1" -le 2 ]; then printf "x\n" >> a.txt; git commit -q -am "add line $1"; result status=done; else printf "retries move to the caller\n" > "$DIR/amend.md"; result status=plan_amend; fi; end_turn; }'
 run bash "$CONDUCTOR" "$TP"; answer "retries belong to the caller"

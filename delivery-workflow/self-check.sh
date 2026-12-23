@@ -6,8 +6,8 @@ set -uo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
-SECTIONS=(gate conductor-core conductor-checks resume align adopt landing launch supervise crash-slice crash-redo crash-landing crash-review crash-rebase crash-approval crash-cleanup monitor)
-WEIGHTS=(1 11 10 14 25 4 12 28 3 15 12 15 10 8 12 15 10)
+SECTIONS=(gate take-up conductor-core conductor-checks resume align adopt landing launch supervise crash-slice crash-redo crash-landing crash-review crash-rebase crash-approval crash-cleanup monitor)
+WEIGHTS=(1 1 11 10 14 25 4 12 28 3 15 12 15 10 8 12 15 10)
 . "$ROOT/tools/section.sh"
 section_cli delivery "$@"
 GATE="$HERE/gate.sh"
@@ -112,6 +112,68 @@ run bash "$GATE" "$TP" final "$REPO-topic-x-check" "$C1"; run bash "$GATE" "$TP"
 is "in the temporary checkout it is green, the repository named through a link or not: it does not run again" "$(rows)" "final.f:0 "
 git -C "$REPO" worktree remove --force "$REPO-topic-x-check"; rm "$T/by-link"
 
+fi; section_end
+if section take-up; then
+echo "take_up recovery table"
+# Real step, end_ses and take_up from conductor.sh against a 3-line runner recorder.
+# open(how role step) | session(state step) | outcome(step status) | run(rc write_status) | want(rc calls end_outcome park) | label
+RUN_REC="$T/run-rec.sh"
+cat > "$RUN_REC" <<'REC'
+#!/usr/bin/env bash
+printf '%s ' "$1" >> "$REC_LOG"
+[ -z "${REC_WRITE:-}" ] || [ "$1" = stop ] || printf 'step=%s\nstatus=%s\nwaited=0\n' "$REC_STEP" "$REC_WRITE" > "$2/outcome.kv"
+exit "${REC_RC:-0}"
+REC
+chmod +x "$RUN_REC"
+TU_N=0
+tu_row() {
+  local how=$1 role=$2 ostep=$3 sstate=$4 sstep=$5 outstep=$6 outstat=$7 rrc=$8 rwrite=$9
+  local wrc=${10} wcalls=${11} wout=${12} wpark=${13} label=${14}
+  local tp="$T/tu-$((++TU_N))" d rc calls end_out park_r
+  mkdir -p "$tp/plan" "$tp/delivery/sessions/s1-$role-1"
+  printf 's1\n' > "$tp/plan/order"
+  printf 'repo=%s\ntarget=main\nbranch=tu\nimplementer.backend=fake\nimplementer.model=m\nimplementer.effort=low\nreviewer.backend=fake\nreviewer.model=m\nreviewer.effort=low\n' "$REPO" > "$tp/delivery/topic.kv"
+  printf '10\tlaunch\t-\t%s\th\n11\tsession\ts1\t%s\th\trole=%s\tdir=s1-%s-1\thow=%s\tstep=%s\toutcome=running\n' "$C2" "$C2" "$role" "$role" "$how" "$ostep" > "$tp/delivery/ledger.tsv"
+  d="$tp/delivery/sessions/s1-$role-1"
+  [ "$sstate" = - ] || printf 'state=%s\nstep=%s\n' "$sstate" "$sstep" > "$d/session.kv"
+  [ "$outstep" = - ] || printf 'step=%s\nstatus=%s\nwaited=0\n' "$outstep" "$outstat" > "$d/outcome.kv"
+  : > "$tp/calls"
+  (
+    set -uo pipefail
+    PROG=conductor; WF_ROOT="$ROOT"; TOPIC="$tp"; D="$tp/delivery"; CO="$REPO"; PLAN=h; RUN="$RUN_REC"; SLICE=""; STEP=""
+    . "$HERE/lib.sh"; kv_load "$D/topic.kv"
+    eval "$(sed -n '/^step() {$/,/^}$/p; /^end_ses() {/p; /^take_up() {$/,/^}$/p' "$HERE/conductor.sh")"
+    REC_LOG="$tp/calls" REC_RC="$rrc" REC_STEP="$ostep" REC_WRITE="${rwrite#-}" take_up
+  ) > /dev/null 2>&1; rc=$?
+  calls=$(tr ' ' ',' < "$tp/calls" | sed 's/,$//'); [ -n "$calls" ] || calls=none
+  end_out=$(awk -F'\t' '$2 == "session" { for (i = 6; i <= NF; i++) if ($i ~ /^outcome=/) o = substr($i, 9) } END { print o }' "$tp/delivery/ledger.tsv")
+  park_r=$(kvf "$tp/delivery/park" reason); [ -n "$park_r" ] || park_r=-
+  is "$label" "$rc $calls $end_out $park_r" "$wrc $wcalls $wout $wpark"
+}
+while IFS='|' read -r open ses out run want label; do
+  read -r how role ostep <<< "$open"; read -r sstate sstep <<< "$ses"; read -r outstep outstat <<< "$out"
+  read -r rrc rwrite <<< "$run"; read -r wrc wcalls wout wpark <<< "$want"; read -r label <<< "$label"
+  tu_row "$how" "$role" "$ostep" "$sstate" "$sstep" "$outstep" "$outstat" "$rrc" "$rwrite" "$wrc" "$wcalls" "$wout" "$wpark" "$label"
+done <<'TABLE'
+start    implementer 1 | starting 1 | - -             | 0 done | 0  wait          done    -                  | starting waits for the step
+start    implementer 1 | running  1 | - -             | 0 done | 0  wait          done    -                  | running waits for the step
+start    implementer 1 | waiting  1 | - -             | 0 done | 0  wait          done    -                  | waiting waits for the step
+start    implementer 1 | held     1 | 1 overloaded    | 0 done | 0  wait          done    -                  | held waits to take up the handed-back step
+start    implementer 1 | running  1 | 1 done          | 2 -    | 0  wait          done    -                  | wait refused when open step already ended seals done
+start    implementer 1 | running  1 | - -             | 2 -    | 20 wait          running session_unreadable | wait refused without open step outcome leaves step open
+start    implementer 1 | idle     1 | 1 done          | 0 -    | 0  none          done    -                  | idle with open step outcome seals done without resending
+start    reviewer    1 | idle     1 | 1 done          | 0 -    | 0  stop          done    -                  | idle reviewer with open step outcome seals done and stops session
+continue implementer 2 | idle     1 | 1 done          | 0 done | 0  continue      done    -                  | idle with earlier step outcome sends the continue step
+start    implementer 1 | ended    1 | 1 done          | 0 -    | 0  none          done    -                  | ended with open step done seals done
+start    implementer 1 | ended    1 | 1 failed        | 0 -    | 0  none          failed  -                  | ended with open step failed seals failed
+start    implementer 1 | ended    1 | 1 overloaded    | 0 -    | 0  none          failed  -                  | ended after overloaded hand-back becomes failed
+start    implementer 1 | ended    1 | 1 operator      | 0 -    | 0  none          failed  -                  | ended after operator hand-back becomes failed
+start    implementer 1 | ended    1 | 1 limit_unknown | 0 -    | 0  none          failed  -                  | ended after limit_unknown hand-back becomes failed
+start    implementer 1 | ended    1 | - -             | 0 -    | 0  none          failed  -                  | ended at open step with no outcome becomes failed
+continue implementer 2 | ended    2 | 1 done          | 0 -    | 0  none          failed  -                  | ended at open continue step with stale outcome becomes failed
+continue implementer 2 | ended    1 | 1 done          | 2 -    | 0  continue      refused -                  | continue never sent to an already-ended session returns refused
+start    implementer 1 | -        - | - -             | 0 done | 0  start         done    -                  | no session record sends the step under its begin row
+TABLE
 fi; section_end
 # an implementer that makes the slice's one commit and runs the gates it is told to; a reviewer that finds it conforms
 # (it finds gate.sh beside the runner, and the topic above its own session
@@ -506,11 +568,6 @@ implementer 'turn() { case $(basename "$DIR") in s1-implementer-1) say "API Erro
 run bash "$REAL_CONDUCTOR" "$TP"; is "handed back and parked" "$RC $(kvf "$TP/delivery/park" reason) $(kvf "$TP/delivery/sessions/s1-implementer-1/session.kv" state)" "20 overloaded held"
 bash "$ROOT/runner/run.sh" stop "$TP/delivery/sessions/s1-implementer-1" > /dev/null 2>&1; answered
 run bash "$REAL_CONDUCTOR" "$TP"; is "ended by run.sh stop, the step retries in a fresh session instead of re-parking" "$RC $(session_dirs s1 implementer)" "0 2"
-topic t18c; implementer 'turn() { [ "$(basename "$DIR")" != s1-implementer-1 ] || sleep 3; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
-kill_during "$TP/delivery/sessions/s1-implementer-1/input.1.md"
-bash "$WF/runner/run.sh" stop "$TP/delivery/sessions/s1-implementer-1" > /dev/null 2>&1; rm -f "$TP/delivery/sessions/s1-implementer-1/outcome.kv"
-run bash "$CONDUCTOR" "$TP"
-is "an open step ended with no outcome for that step retries fresh without parking session_unreadable" "$RC $(session_dirs s1 implementer) $(grep -c session_unreadable "$TP/delivery/ledger.tsv")" "0 2 0"
 topic t22; implementer 'turn() { sleep 2; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
 kill_during "$TP/delivery/sessions/s1-implementer-1/input.1.md" dies
 run bash "$CONDUCTOR" "$TP"; expect "when the step's session died with the conductor, started again" 0
@@ -1353,6 +1410,45 @@ mtopic v; led 50 final_gate - result=red; led 40 final_gate - result=repaired; l
 is "the approval report says the final gates were repaired of the green the repair led to, not of a later one, nor of one once slices are done again" "$m" "100"
 mtopic n; led 10 await_approval -; mkdir -p "$TP/delivery/rulings"; for i in 10 2; do printf 'park: 1.%s\nscope: slice\n\nruling %s\n' "$i" "$i" > "$TP/delivery/rulings/s1.$i.md"; done
 run bash "$LAUNCH" status "$TP" --land; is "the approval report lists each slice's rulings in the order they were given, 2 before 10" "$(grep -o 's1\.[0-9]*\.md' <<< "$OUT" | tr '\n' ' ')" "s1.2.md s1.10.md "
+# redo renewal boundary fixtures: pre-slice landing rows, slice=- rulings, topic.* ruled on a redone slice, sfirst reset after insert-before, and cur=next_one after dropped slice
+mtopic redo1
+mkdir -p "$TP/delivery/sessions/land-reviewer-1/findings" "$TP/delivery/rulings"
+printf 'class: note\ntitle: old land note\n\nbody\n' > "$TP/delivery/sessions/land-reviewer-1/findings/1.md"
+printf 'park: 1.1\nscope: slice\n\nold land conflict\n' > "$TP/delivery/rulings/land.1.md"
+printf 'park: 1.2\nscope: topic\n\ntopic rule from s2\n' > "$TP/delivery/rulings/topic.1.md"
+led 90 launch -; led 85 start_check -; led 80 slice_done s1
+led 75 review land round=1 verdict=conforms dir=land-reviewer-1 head=x; led 70 ruling - file=land.1.md scope=slice
+led 60 session s2 role=implementer dir=s2-implementer-1 how=start input=implement attempt=1 outcome=running
+led 55 ruling s2 file=topic.1.md scope=topic; led 50 slice_done s2; led 40 redo s2
+led 30 slice_done s2; led 10 await_approval -
+run bash "$LAUNCH" status "$TP" --land
+is "redo drops earlier land rows and slice=- rulings while keeping topic.* ruled on the redone slice" \
+  "$(grep -c 'old land note' <<< "$OUT") $(grep -c 'land\.1\.md' <<< "$OUT") $(grep -c 'topic\.1\.md' <<< "$OUT")" "0 0 1"
+mtopic redo2; printf 's1\ns1b\ns2\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s1b.md"
+mkdir -p "$TP/delivery/sessions/s1b-reviewer-1/findings"
+printf 'class: note\ntitle: kept s1b note\n\nbody\n' > "$TP/delivery/sessions/s1b-reviewer-1/findings/1.md"
+for i in 1 2 3 4 5 6; do led $((200 - i)) launch -; done
+led 190 start_check -; led 180 slice_done s1
+for i in 1 2 3; do led $((170 - i)) launch -; done
+led 160 session s2 role=implementer dir=s2-implementer-1 how=start input=implement attempt=1 outcome=running
+led 150 commit s2 commit=c2a; led 145 slice_done s2; led 140 redo s2
+led 130 session s1b role=implementer dir=s1b-implementer-1 how=start input=implement attempt=1 outcome=running
+led 125 commit s1b commit=c1b; led 120 review s1b round=1 verdict=conforms dir=s1b-reviewer-1 head=x; led 115 slice_done s1b
+led 110 session s2 role=implementer dir=s2-implementer-2 how=start input=implement attempt=1 outcome=running
+led 105 commit s2 commit=c2b; led 100 slice_done s2; led 90 redo s2
+led 80 session s2 role=implementer dir=s2-implementer-3 how=start input=implement attempt=1 outcome=running
+led 75 commit s2 commit=c2c; led 70 slice_done s2; led 10 await_approval -
+F_R2=$(bash -c '. "$1/lib.sh"; TOPIC="$2"; fold_ledger | sed -n "s/^done=//p"' _ "$HERE" "$TP")
+S_R2=$(bash "$LAUNCH" status "$TP" --slices); L_R2=$(bash "$LAUNCH" status "$TP" --land 2> /dev/null)
+is "a second redo after inserting a slice before it keeps the inserted slice across fold, tally and land report" \
+  "$F_R2 | $(awk '$1 == "s1b" { print $2, $3 }' <<< "$S_R2") | $(grep -c 'kept s1b note' <<< "$L_R2")" "s1 s1b s2 | done 1/2 | 1"
+mtopic redo3; printf 's1\ns2a\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s2a.md"
+led 900 launch -; led 890 start_check -; led 800 slice_done s1; led 750 slice_done s2; led 600 redo s2
+led 600 park - reason=plan_amend step=- amend; led 300 unpark - reason=plan_amend id=1.1
+led 200 session s2a role=implementer dir=s2a-implementer-1 how=start input=implement attempt=1 outcome=running; led 100 slice_done s2a
+run bash "$LAUNCH" status "$TP" --slices
+is "after redo drops a slice from plan/order, subsequent - rows attribute wait time to the next slice" \
+  "$(awk '$1 == "s2a" { print $NF }' <<< "$OUT")" "5m"
 mtopic f; driven; led 900 launch -; led 890 start_check -; begin 880
 led 700 session s1 role=implementer dir=s1-implementer-1 how=start outcome=done reason= waited=0
 led 690 session s1 role=reviewer dir=s1-reviewer-1 how=start input=review attempt=1 outcome=running

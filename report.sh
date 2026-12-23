@@ -267,6 +267,30 @@ s 33 40 S2a S2a-implementer-1 start done
 EOF
   has 'delivery.slices=2 delivery.commits=2'
   verdict "a redone slice replaced in plan/order drops its earlier slice_done and commits without losing prior slices" $?
+  topic reordered 'S1 S1b S2' <<'EOF'
+10 launch -
+s 11 20 S1 S1-implementer-1 start done
+21 commit S1 commit=c1
+21 slice_done S1
+s 22 30 S2 S2-implementer-1 start done
+31 commit S2 commit=c2
+31 slice_done S2
+32 redo S2
+s 33 40 S1b S1b-implementer-1 start done
+41 commit S1b commit=c3
+41 slice_done S1b
+s 42 50 S2 S2-implementer-2 start done
+51 commit S2 commit=c4
+52 redo S2
+s 53 60 S2 S2-implementer-3 start done
+61 commit S2 commit=c5
+61 slice_done S2
+62 await_approval -
+70 launch -
+70 landed -
+EOF
+  has 'delivery.slices=3 delivery.commits=3'
+  verdict "a second redo after inserting a slice before it keeps the inserted slice and drops the unfinished retry commit" $?
   topic outside S1 <<'EOF'
 10 launch -
 s 11 20 S1 S1-implementer-1 start done

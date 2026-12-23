@@ -112,7 +112,7 @@ fresh() {
     stop_requested
     SES=$(new_dir "$role"); mkdir -p "$SES" || exit 30
     render "$prompt" "$SES" "$@" > "$SES.input" || exit 30
-    [ -z "${THEN:-}" ] || { printf '\n'; cat "$THEN"; } >> "$SES.input" || exit 30
+    [ -z "${THEN:-}" ] || { printf '\n'; SES="$SES" THEN_FROM="${THEN_FROM:-}" perl -pe 's/`\Q$ENV{THEN_FROM}\E\/(notes|question|amend)\.md`/`$ENV{SES}\/$1.md`/g if length $ENV{THEN_FROM}' "$THEN"; } >> "$SES.input" || exit 30
     step start "$role" "$SES" "$SES.input" "input=${THEN_KIND:-$prompt}" "attempt=$a" "${op[@]}"
     [ "$OUTCOME" = failed ] || return 0
   done
@@ -344,16 +344,16 @@ same_cfg() { # <session dir>: session's backend/model/effort still matches deliv
     && [ "$(kvf "$1/session.kv" effort)" = "$(role_kv "$SLICE" implementer effort)" ]
 }
 keyed() {
-  local key=$1 role=$2 d out first; shift 2
+  local key=$1 role=$2 d out first THEN="" THEN_FROM="" THEN_KIND="" SEND_OP=""; shift 2
   fold_load; read -r d out first <<< "${F[op.$key]:-}"; SES="$D/sessions/$d"; OUTCOME=$out
   case $role:$key:$out in
     *:done) [ "$role" = reviewer ] || SES=$IMPL ;;     # done before: the slice goes on in its kept session, whichever did it
     reviewer:*) SEND_OP=$key fresh reviewer "$@" ;;
     implementer:"$IMPL_PROMPT":*) SEND_OP=$key fresh implementer "$IMPL_PROMPT" "${IMPL_SLOTS[@]}" ;;
-    *:failed|*:refused) THEN="$D/sessions/$first.${key/:/.}" THEN_KIND=${key%%:*} SEND_OP=$key fresh implementer "$IMPL_PROMPT" "${IMPL_SLOTS[@]}" ;;
+    *:failed|*:refused) THEN_FROM="$D/sessions/$first" THEN="$D/sessions/$first.${key/:/.}" THEN_KIND=${key%%:*} SEND_OP=$key fresh implementer "$IMPL_PROMPT" "${IMPL_SLOTS[@]}" ;;
     *) SES=$IMPL; same_cfg "$IMPL" || end_ses "$IMPL"
        step continue implementer "$IMPL" "$1" "input=${key%%:*}" "op=$key"
-       [ "$OUTCOME" != refused ] || THEN=$1 THEN_KIND=${key%%:*} SEND_OP=$key fresh implementer "$IMPL_PROMPT" "${IMPL_SLOTS[@]}" ;;
+       [ "$OUTCOME" != refused ] || THEN_FROM="$IMPL" THEN=$1 THEN_KIND=${key%%:*} SEND_OP=$key fresh implementer "$IMPL_PROMPT" "${IMPL_SLOTS[@]}" ;;
   esac
   [ "$OUTCOME" = done ] || park sessions_failed "the $role's session failed its ${key%%:*} step: $(basename "$SES")" "$(kvf "$SES/outcome.kv" screen)"
   ses_current "$SES" || park session_unreadable "the $role's result changed after the runner sealed it: $SES/result.kv"

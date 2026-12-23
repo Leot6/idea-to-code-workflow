@@ -395,6 +395,9 @@ topic t115; reviewer "$blocks_twice"; implementer 'turn() { [ "$(basename "$DIR"
 run bash "$CONDUCTOR" "$TP"; answer "bound it at five"; run bash "$CONDUCTOR" "$TP"; park_then=$(kvf "$TP/delivery/park" reason); answered; run bash "$CONDUCTOR" "$TP"
 is "a ruled fix its session failed is made by a fresh one, and the park that came between does not have the owner asked again" \
   "$park_then $RC $(reviews)$(awk -F'\t' '$2 == "park" && /\treason=review_findings\t/' "$TP/delivery/ledger.tsv" | grep -c .)" "sessions_failed 0 findings findings conforms 1"
+is "the fresh fallback rewrites old-session output paths in the replayed ruled fix while keeping the original sidecar" \
+  "$(grep -cE 's1-implementer-1/(notes|question|amend)\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/notes\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/question\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/amend\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-1/notes\.md' "$TP/delivery/sessions/s1-implementer-1.fix.s1-reviewer-2")" \
+  "0 2 2 2 1"
 topic t62; reviewer "$blocks_twice"
 implementer 'turn() { if [ "$1" -le 2 ]; then printf "x\n" >> a.txt; git commit -q -am "add line $1"; result status=done; else printf "retries move to the caller\n" > "$DIR/amend.md"; result status=plan_amend; fi; end_turn; }'
 run bash "$CONDUCTOR" "$TP"; answer "retries belong to the caller"
@@ -664,6 +667,12 @@ mkdir -p "$TP/delivery/rulings"; printf 'park: %s\nscope: slice\n\nuse option b\
 run bash "$CONDUCTOR" "$TP"
 is "config change ends the old idle session and finishes in a fresh session with the new effort" \
   "$RC $(session_dirs s1 implementer) $(kvf "$TP/delivery/sessions/s1-implementer-1/session.kv" state) $(kvf "$TP/delivery/sessions/s1-implementer-2/session.kv" effort)" "0 2 ended xhigh"
+topic t82b; reviewer "turn() { case \$(basename \"\$DIR\") in s1-reviewer-[12]) $(finding 1 blocking) result status=done verdict=findings finding.1=blocking ;; *) result status=done verdict=conforms ;; esac; end_turn; }"
+run bash "$CONDUCTOR" "$TP"; subst 's/^implementer\.effort=.*/implementer.effort=xhigh/' "$TP/topic.kv" "$TP/delivery/topic.kv"
+mkdir -p "$TP/delivery/rulings"; printf 'park: %s\nscope: slice\n\nfix it\n' "$(kvf "$TP/delivery/park" id)" > "$TP/delivery/rulings/s1.1.md"; answered; run bash "$CONDUCTOR" "$TP"
+is "a refused continuation on config change rewrites replayed fix output paths to the new session" \
+  "$RC $(session_dirs s1 implementer) $(grep -cE 's1-implementer-1/(notes|question|amend)\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/notes\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/question\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md") $(grep -c 's1-implementer-2/amend\.md' "$TP/delivery/sessions/s1-implementer-2/input.1.md")" \
+  "0 2 0 2 2 2"
 topic t83; printf 's1\ns2\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s2.md"
 implementer 'turn() { printf "x\n" >> a.txt; git commit -q -am "work"; [ "$(basename "$DIR")" != s2-implementer-1 ] || { printf "q\n" > "$DIR/question.md"; result status=blocked; end_turn; return; }; result status=done; end_turn; }'
 run bash "$CONDUCTOR" "$TP"; GOOD83=$(git -C "$CO" rev-parse HEAD)
@@ -903,6 +912,9 @@ is "those attempts used the original input" "$(session_dirs s1 implementer)" 4
 run bash "$CONDUCTOR" "$TP"; expect "the next recovery finds the original sidecar across fresh generations" 0
 is "uses one new replacement and completes" "$(session_dirs s1 implementer) $(kinds | grep -c slice_done)" "5 1"
 is "and still gives it the review finding" "$(grep -c 's1-reviewer-1/findings/1.md' "$TP/delivery/sessions/s1-implementer-5/input.1.md")" 1
+is "rewriting output paths from the original session across generations without leaking into the next reviewer" \
+  "$(grep -cE 's1-implementer-1/(notes|question|amend)\.md' "$TP/delivery/sessions/s1-implementer-5/input.1.md") $(grep -c 's1-implementer-5/notes\.md' "$TP/delivery/sessions/s1-implementer-5/input.1.md") $(grep -c 's1-implementer-5/question\.md' "$TP/delivery/sessions/s1-implementer-5/input.1.md") $(grep -c 's1-implementer-1/notes\.md' "$TP/delivery/sessions/s1-implementer-1.fix.s1-reviewer-1") $(grep -c 'Deal with every finding' "$TP/delivery/sessions/s1-reviewer-2/input.1.md")" \
+  "0 2 2 1 0"
 
 fi; section_end
 if section adopt; then

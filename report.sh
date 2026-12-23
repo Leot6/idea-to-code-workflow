@@ -25,9 +25,11 @@ add(8, (stat)[9], (stat)[9], '', 'brief ' . (m{([^/]+)$})[0]) for bsd_glob("$T/p
 # plan_amend park he answered with a ruling is his, not planning's; an approval: to the first row that is not a launch. A redo
 # or a plan_amend unpark begins a generation.
 my @order = split ' ', slurp("$T/plan/order"); my %pos; @pos{@order} = 0 .. $#order;
-my (%open, %done, %com, $park, $last, $ask, $wait, $landed); my $gen = 1;
+my (%open, %done, %com, %sfirst, %sdat, $park, $last, $ask, $wait, $landed); my ($gen, $rn) = (1, 0);
 for my $r (rows("$T/delivery/ledger.tsv")) {
+  $rn++;
   my ($t, $k, $s) = @$r; my $why = f($r, 'reason');
+  $sfirst{$s} = $rn if $k ne 'redo' && $s ne '-' && $s ne 'land' && !exists $sfirst{$s};
   ($wait->[2], $wait) = ($t, undef) if $wait && $k ne 'launch';
   ($park->[2], $park) = ($t, undef) if $park && $k eq 'launch';
   ($ask->[2], $ask) = ($t, undef) if $ask && $k =~ /^(ruling|unpark)$/;
@@ -43,9 +45,17 @@ for my $r (rows("$T/delivery/ledger.tsv")) {
   $ask = add(7, $t, undef, 'owner', "your ruling: $why") if $k eq 'park' && $why =~ /^(blocked|review_findings|branch_moved|land_conflict|rebase_findings)$/;
   $wait = add(7, $t, undef, 'owner', 'your approval') if $k eq 'await_approval';
   $landed = $t if $k eq 'landed';
-  $done{$s} = 1 if $k eq 'slice_done';
+  if ($k eq 'slice_done') { $done{$s} = 1; $sdat{$s} = $rn }
   $com{$s}{f($r, 'commit')} = 1 if $k eq 'commit';   # a commit once: a restart in a later generation may write its row again
-  delete @done{@order[$pos{$s} .. $#order]}, delete @com{@order[$pos{$s} .. $#order]} if $k eq 'redo' && defined $pos{$s};
+  if ($k eq 'redo') {
+    my $cut = $sfirst{$s};
+    for my $id (keys %done, keys %com) {
+      if (defined $cut ? (($sdat{$id} // $sfirst{$id} // 0) >= $cut) : (defined $pos{$s} && defined $pos{$id} && $pos{$id} >= $pos{$s})) {
+        delete $done{$id}; delete $com{$id}; delete $sdat{$id};
+      }
+    }
+    delete $sfirst{$_} for grep { defined $cut && $sfirst{$_} >= $cut } keys %sfirst;
+  }
   $n{f($r, 'round')}++, $n{f($r, 'round') . f($r, 'verdict')}++ if $k eq 'review';
 }
 $_->[2] = $_->[6] for grep { defined $_->[6] } values %open;   # set aside, never ended
@@ -239,6 +249,24 @@ s 131 140 S2 S2-implementer-2 start done
 EOF
   has 'delivery.open=0 implementer.secs=5820 delivery.commits=2'
   verdict "a step set aside by an amendment that drops its slice, or by a redo, ends there, not at a cut it outlived; a commit written again after a cut counts once" $?
+  topic dropped 'S1 S2a' <<'EOF'
+10 launch -
+s 11 20 S1 S1-implementer-1 start done
+21 commit S1 commit=c1
+21 slice_done S1
+s 22 30 S2 S2-implementer-1 start done
+31 commit S2 commit=c2
+31 slice_done S2
+32 redo S2
+s 33 40 S2a S2a-implementer-1 start done
+41 commit S2a commit=c3
+41 slice_done S2a
+42 await_approval -
+50 launch -
+50 landed -
+EOF
+  has 'delivery.slices=2 delivery.commits=2'
+  verdict "a redone slice replaced in plan/order drops its earlier slice_done and commits without losing prior slices" $?
   topic outside S1 <<'EOF'
 10 launch -
 s 11 20 S1 S1-implementer-1 start done

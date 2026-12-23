@@ -75,7 +75,9 @@ Then `rule --pilot --text "<the ruling and where it comes from>"`, `launch`,
 and tell the owner at once: the ruling, what you opened, the strongest
 argument against it, and that one word from the owner overrides it. The
 landing report lists your rulings as yours. When any of the three does not
-hold, the question is the owner's.
+hold, the question is the owner's. A second `review_findings` park on one
+slice (or `rebase_findings` on the landing) is the owner's, whatever the
+three say.
 
 ## Bringing a question to the owner
 
@@ -95,8 +97,11 @@ when he accepts what a second review still finds (`review_findings`,
 Then `launch`. A ruling
 that refuses a waiting approval goes on by itself. When the owner wants the
 plan changed: `amend --text "<the owner's words>"`, and `launch` when the
-topic is not running. When he wants slices done again: `stop`, and once it
-has parked, `redo --from <slice> --text "<his words>"`, then `launch`.
+topic is not running. When he wants slices done again: `stop`, tell him which
+slice rulings from `<slice>` on will stop holding so anything to keep goes into
+his words, and once it has parked, `redo --from <slice> --text "<his words>"`,
+then `launch`. To redo under an amended plan, run `redo` before `amend`, then
+`launch` once (the reverse order is refused).
 
 ## Never
 

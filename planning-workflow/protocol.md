@@ -426,7 +426,9 @@ does: every session reads code there. A step that failed is run
 again in a fresh session, three times at most; after the third, tell the
 owner. When a session is handed back instead (an overloaded backend, a
 person typing in it, a quota limit), tell the owner; `runner/run.sh wait
-<session>` takes it up again. A session that answers `status=blocked` could
+<session>` takes it up again. If the same step is handed back a second time
+for the same cause (other than `operator`), end it with `runner/run.sh stop
+<session>` and dispatch a fresh session. A session that answers `status=blocked` could
 not do its work and wrote why: fix that and dispatch again. `runner/run.sh
 status` shows every live session and how to look at one.
 

@@ -87,6 +87,16 @@ ledger() { # <kind> <slice or -> [<key=value>]... [<free text, last>]
 }
 # rows_of <kind> [<slice>] -> the ledger's complete rows of that kind
 rows_of() { complete "$TOPIC/delivery/ledger.tsv" 2>/dev/null | awk -F'\t' -v k="$1" -v s="${2:-}" '$2 == k && (s == "" || $3 == s)'; }
+# live_rows -> complete ledger rows without those of slices, or of the landing, done again since
+live_rows() { complete "$TOPIC/delivery/ledger.tsv" 2>/dev/null | awk -F'\t' -v order="$(tr '\n' ' ' < "$TOPIC/plan/order") land" '
+  BEGIN { n = split(order, o, " "); for (i = 1; i <= n; i++) pos[o[i]] = i }
+  { row[NR] = $0; kd[NR] = $2; sl[NR] = $3
+    if ($2 != "redo" && $3 != "-" && $3 != "land" && !($3 in sfirst)) sfirst[$3] = NR }
+  $2 == "redo" { cut = ($3 in sfirst) ? sfirst[$3] : 0
+    for (i = 1; i < NR; i++) if ((i in row) && (sl[i] == "land" || (sl[i] == "-" && (kd[i] == "adopt" || kd[i] == "ruling")) \
+        || (cut && i >= cut && sl[i] != "-") || (!cut && ($3 in pos) && (sl[i] in pos) && pos[sl[i]] >= pos[$3]))) delete row[i]
+    for (k in sfirst) if (cut && sfirst[k] >= cut) delete sfirst[k] }
+  END { for (i = 1; i <= NR; i++) if (i in row) print row[i] }'; }
 field() { printf '%s\n' "$1" | tr '\t' '\n' | sed -n "s/^$2=//p" | sed -n 1p; }   # <row> <key> -> that field's value
 
 HANDED="overloaded operator limit_unknown"   # a step the runner handed back: its session kept, the step still open
@@ -100,9 +110,11 @@ fold_ledger() {
     function f(k,   i) { for (i = 6; i <= NF; i++) if (index($i, k "=") == 1) return substr($i, length(k) + 2); return "" }
     function opened(x) { return x == "running" || (x != "" && index(" " handed " ", " " x " ")) }
     BEGIN { n = split(order, o, " "); for (i = 1; i <= n; i++) pos[o[i]] = i }
-    { row[NR] = $0; any = $0; plan = $5 } $2 != "launch" { last = $0 } $2 == "launch" { launch = NR }
+    { row[NR] = $0; any = $0; plan = $5; if ($2 != "redo" && $3 != "-" && $3 != "land" && !($3 in sfirst)) sfirst[$3] = NR } $2 != "launch" { last = $0 } $2 == "launch" { launch = NR }
     $2 == "slice_done" { sd[NR] = $3 } $2 == "landed" { landed = $0 }
-    $2 == "redo" { redo = gen = NR; cuts++; why = ""; for (r in sd) if (pos[sd[r]] >= pos[$3]) gone[r] = 1; for (r in gone) delete sd[r]; split("", gone) }
+    $2 == "redo" { redo = gen = NR; cuts++; why = ""; cut = ($3 in sfirst) ? sfirst[$3] : 0
+      for (r in sd) if ((cut && r + 0 >= cut) || (!cut && ($3 in pos) && (sd[r] in pos) && pos[sd[r]] >= pos[$3])) gone[r] = 1
+      for (r in gone) delete sd[r]; split("", gone); for (k in sfirst) if (cut && sfirst[k] >= cut) delete sfirst[k] }
     $2 == "park" && f("reason") == "plan_amend" { pw = $NF } $2 == "unpark" && f("reason") == "plan_amend" { gen = NR; cuts++; why = pw }
     $2 ~ /^(start_check|slice_done|rebase_end|adopt|redo|final_gate)$/ { tip = $4 }
     $2 ~ /^(slice_done|redo|adopt)$/ { final = "" } $2 == "final_gate" { final = f("result") " " $4; mr = f("result") == "red" ? NR : 0 }
@@ -135,6 +147,16 @@ fold_ledger() {
 fold_load() { local l; declare -gA F=(); while IFS= read -r l; do F[${l%%=*}]=${l#*=}; done < <(fold_ledger); }   # its answers, in F
 ruling_for() { local f; for f in "$D"/rulings/*.md; do [ -e "$f" ] && [ "$(hdr "$f" park | sed -n 1p)" = "$1" ] && { echo "$f"; return 0; }; done; return 1; }   # <park id> -> the ruling that answers it
 ruling_names() { local s; for s in "${@:-*}"; do (cd "$D/rulings" 2> /dev/null && ls -d -- $s.*.md 2> /dev/null) | sort -t. -k1,1 -k2,2n; done; }   # [<slice>...] -> the names of the rulings on each (on all when none is given), in the order given
+# active_rulings [<slice>...]: ruling_names still in force (topic-wide, or not ruled on a slice/landing redone since)
+active_rulings() {
+  local f all live
+  all=$(rows_of ruling); live=$(live_rows | awk -F'\t' '$2 == "ruling"')
+  for f in $(ruling_names "$@"); do
+    case $f in topic.*) echo "$f"; continue ;; esac
+    ! grep -qF $'\tfile='"$f"$'\t' <<< "$all" || grep -qF $'\tfile='"$f"$'\t' <<< "$live" || continue
+    echo "$f"
+  done
+}
 
 # notice <page|info> <event> <message>: through the runner, with the topic's
 # own command when topic.kv names one; rc 1 when no command took it
@@ -216,6 +238,7 @@ tally() {
     $1 != "L" || $2 !~ /^[0-9]+$/ { next }
     {
       t = $2; kind = $3; g = $4
+      if (kind != "redo" && g != "-" && g != "land" && !(g in sfirst)) sfirst[g] = NR
       if (aopen != "" && kind != "launch") { approval[ag] += t - aopen; aopen = ""; eend[aw] = t }   # a launch ends no wait
       if (g == "-") g = cur; else if (g != "land") cur = g
       if (lastg != "") ran[lastg] += t - lastt
@@ -233,8 +256,11 @@ tally() {
       else if (kind == "review") rev[g]++
       else if (kind == "commit") com[g]++
       else if (kind == "start_check") { done["start"] = 1; cur = next_one() }
-      else if (kind == "slice_done") { done[g] = 1; sdone[g] = 1; cur = next_one() }
-      else if (kind == "redo") { for (i = pos[g]; i <= nord; i++) { delete done[ord[i]]; delete sdone[ord[i]]; delete com[ord[i]] } }
+      else if (kind == "slice_done") { done[g] = 1; sdone[g] = 1; sdat[g] = NR; cur = next_one() }
+      else if (kind == "redo") { cut = (g in sfirst) ? sfirst[g] : 0
+        for (k in com) if ((cut && (k in sfirst) && sfirst[k] >= cut) || (!cut && (g in pos) && (k in pos) && pos[k] >= pos[g])) delete com[k]
+        for (k in sdone) if ((cut && sdat[k] >= cut) || (!cut && (g in pos) && (k in pos) && pos[k] >= pos[g])) { delete done[k]; delete sdone[k]; delete sdat[k] }
+        for (k in sfirst) if (cut && sfirst[k] >= cut) delete sfirst[k]; cur = next_one() }
       else if (kind == "landed") done["land"] = 1
     }
     !rounds { next }

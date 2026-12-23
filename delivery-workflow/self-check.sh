@@ -501,6 +501,16 @@ run bash "$REAL_CONDUCTOR" "$TP"; expect "a step the backend hands back parks th
 is "with its session kept" "$(kvf "$TP/delivery/park" reason) $(kvf "$TP/delivery/sessions/s1-implementer-1/session.kv" state)" "overloaded held"
 answered; run bash "$REAL_CONDUCTOR" "$TP"; expect "launched again, the step is taken up" 0
 is "in the same session" "$(session_dirs s1 implementer) $(awk -F'\t' '$2 == "session" && /how=wait/ && /outcome=done/' "$TP/delivery/ledger.tsv" | grep -c .)" "1 1"
+topic t18b
+implementer 'turn() { case $(basename "$DIR") in s1-implementer-1) say "API Error: 529 Overloaded"; end_turn ;; *) printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn ;; esac; }'
+run bash "$REAL_CONDUCTOR" "$TP"; is "handed back and parked" "$RC $(kvf "$TP/delivery/park" reason) $(kvf "$TP/delivery/sessions/s1-implementer-1/session.kv" state)" "20 overloaded held"
+bash "$ROOT/runner/run.sh" stop "$TP/delivery/sessions/s1-implementer-1" > /dev/null 2>&1; answered
+run bash "$REAL_CONDUCTOR" "$TP"; is "ended by run.sh stop, the step retries in a fresh session instead of re-parking" "$RC $(session_dirs s1 implementer)" "0 2"
+topic t18c; implementer 'turn() { [ "$(basename "$DIR")" != s1-implementer-1 ] || sleep 3; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
+kill_during "$TP/delivery/sessions/s1-implementer-1/input.1.md"
+bash "$WF/runner/run.sh" stop "$TP/delivery/sessions/s1-implementer-1" > /dev/null 2>&1; rm -f "$TP/delivery/sessions/s1-implementer-1/outcome.kv"
+run bash "$CONDUCTOR" "$TP"
+is "an open step ended with no outcome for that step retries fresh without parking session_unreadable" "$RC $(session_dirs s1 implementer) $(grep -c session_unreadable "$TP/delivery/ledger.tsv")" "0 2 0"
 topic t22; implementer 'turn() { sleep 2; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
 kill_during "$TP/delivery/sessions/s1-implementer-1/input.1.md" dies
 run bash "$CONDUCTOR" "$TP"; expect "when the step's session died with the conductor, started again" 0
@@ -607,6 +617,64 @@ is "redo refuses without stamping redo state when prior tip is not an ancestor o
   "$rc_lr $RC $(kvf "$TP/delivery/park" reason) $(git -C "$CO" rev-parse HEAD)" "1 20 checkout_failed $RW"
 git -C "$CO" reset -q --hard "$GOOD83"; answered; run bash "$CONDUCTOR" "$TP"
 is "and succeeds once the branch is restored" "$RC $(kinds | grep -c 'redo')" "0 1"
+
+# redo invalidates slice and landing rulings, notes, review notes, accepted findings, unreviewed fixes and adoptions while preserving earlier slices and topic rulings
+topic t84; printf 's1\ns2\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s2.md"
+setkv "gate.final.ok=test -e '$T/t84-ok'"
+implementer "turn() { case \$(basename \"\$DIR\"):\$1 in
+  s1-implementer-1:1) printf 's1\n' >> a.txt; git commit -q -am 'first work'; printf 'from s1\n\n## custom heading\n\nkept body\n' > \"\$DIR/notes.md\"; printf 'which?\n' > \"\$DIR/question.md\"; result status=blocked ;;
+  s2-implementer-1:1) printf 's2 old\n' >> a.txt; git commit -q -am 'second old'; printf 'OLD s2\n\n## custom heading\n\nold body\n' > \"\$DIR/notes.md\"; result status=done ;;
+  land-implementer-1:1) : > '$T/t84-ok'; printf 'mend\n' >> a.txt; git commit -q -am 'old mend'; printf 'OLD mend\n' > \"\$DIR/notes.md\"; result status=done ;;
+  s2-implementer-2:1) printf 's2 new\n' >> a.txt; git commit -q -am 'second new'; printf 'NEW s2\n' > \"\$DIR/notes.md\"; result status=done ;;
+  *) printf 'fix %s\n' \"\$1\" >> a.txt; git commit -q -am \"fix \$1\"; result status=done ;;
+esac; end_turn; }"
+reviewer "turn() { case \$(basename \"\$DIR\") in
+  s1-reviewer-[12]|s2-reviewer-[12]|land-reviewer-[12]) $(finding 1 blocking) $(finding 2 note) result status=done verdict=findings finding.1=blocking finding.2=note ;;
+  s2-reviewer-3) $(finding 3 rule) result status=done verdict=conforms finding.3=rule ;;
+  s2-reviewer-[45]) $(finding 1 blocking) result status=done verdict=findings finding.1=blocking ;;
+  *) result status=done verdict=conforms ;;
+esac; end_turn; }"
+run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --topic --text "topic invariant" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --accept --text "keep s1" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --text "old s2 rule" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --accept --text "accept old mend" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"; expect "t84 reaches approval before redo" 0
+git -C "$CO" commit -q --allow-empty -m "outside before redo"; run bash "$CONDUCTOR" "$TP"
+bash "$LAUNCH" rule "$TP" --topic --text "adopt pre-redo" > /dev/null; answered; run bash "$CONDUCTOR" "$TP"
+run bash "$LAUNCH" redo "$TP" --from s2 --text "start s2 over"
+is "redo warns of slice and landing rulings that will stop holding, and not earlier or topic rulings" \
+  "$RC $(grep -c 's2\.1\.md' <<< "$OUT") $(grep -c 'land\.1\.md' <<< "$OUT") $(grep -c 's1\.1\.md' <<< "$OUT") $(grep -c 'topic\.1\.md' <<< "$OUT")" "0 1 1 0 0"
+run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --text "new s2 rule" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"; expect "redone s2 reaches approval" 0
+is "new s2 sessions get topic and new s2 rulings, never old s2 ruling" \
+  "$(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/s2-implementer-2/input.1.md") $(grep -c 'rulings/s2\.1\.md' "$TP/delivery/sessions/s2-implementer-2/input.1.md") $(grep -c 'rulings/s2\.2\.md' "$TP/delivery/sessions/s2-reviewer-6/input.1.md") $(grep -c 'rulings/s2\.1\.md' "$TP/delivery/sessions/s2-reviewer-6/input.1.md")" "1 0 1 0"
+is "notes.md keeps s1 and its custom heading, drops old s2 and old mend, and uses the stricter redo wording" \
+  "$(grep -c 'from s1' "$TP/delivery/notes.md") $(grep -c '^## custom heading$' "$TP/delivery/notes.md") $(grep -c 'NEW s2' "$TP/delivery/notes.md") $(grep -c 'OLD s2' "$TP/delivery/notes.md") $(grep -c 'OLD mend' "$TP/delivery/notes.md") $(grep -c 'take from it only what the plan or the words above ask for' "$TP/delivery/notes.md")" "1 1 1 0 0 1"
+L84=$(bash "$LAUNCH" status "$TP" --land)
+is "status --land keeps s1 and topic records while dropping redone s2 and pre-redo landing records" \
+  "$(grep -c 's1-reviewer-[12]/findings/2\.md' <<< "$L84") $(grep -c 's2-reviewer-[12]/findings/2\.md' <<< "$L84") $(grep -c 'land-reviewer-[12]/findings/2\.md' <<< "$L84") $(grep -c 'accepted by s1\.1\.md' <<< "$L84") $(grep -c 'accepted by land\.1\.md' <<< "$L84") $(grep -c 'after s2-reviewer-3' <<< "$L84") $(grep -c '  added: ' <<< "$L84") $(grep -c '  s1\.1\.md:' <<< "$L84") $(grep -c '  topic\.1\.md:' <<< "$L84") $(grep -c '  s2\.2\.md:' <<< "$L84") $(grep -c '  s2\.1\.md:' <<< "$L84") $(grep -c '  land\.1\.md:' <<< "$L84")" \
+  "2 0 0 1 0 0 0 1 1 1 0 0"
+
+# redo before amend sets aside work and hands the plan back in one launch; replacing the redone slice in order keeps earlier slices done and live
+topic t85; printf 's1\ns2\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s2.md"; signed
+reviewer "turn() { case \$(basename \"\$DIR\") in s1-reviewer-1|s2-reviewer-[12]) $(finding 1 blocking) $(finding 2 note) result status=done verdict=findings finding.1=blocking finding.2=note ;; *) result status=done verdict=conforms ;; esac; end_turn; }"
+run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --accept --text "old s2 accept" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"; expect "t85 completes s1 and s2" 0
+S1_TIP=$(awk -F'\t' '$2 == "slice_done" && $3 == "s1" { print $4 }' "$TP/delivery/ledger.tsv"); OLD85=$(git -C "$CO" rev-parse HEAD); N85=$(ls -d "$TP"/delivery/sessions/*/ | wc -l)
+run bash "$LAUNCH" amend "$TP" --text "wrong order"; run bash "$LAUNCH" redo "$TP" --from s2 --text "refused"; rc_rev=$RC
+rm -f "$TP/delivery/amend"
+run bash "$LAUNCH" redo "$TP" --from s2 --text "drop s2"; rc_r85=$RC
+run bash "$LAUNCH" amend "$TP" --text "replace s2 with s2a"; rc_a85=$RC
+run bash "$CONDUCTOR" "$TP"
+is "amend-before-redo is refused, while redo-before-amend sets aside s2 and writes plan.amend in one launch with no new session" \
+  "$rc_rev $rc_r85 $rc_a85 $RC $(kvf "$TP/delivery/park" reason) $(git -C "$CO" rev-parse HEAD) $(git -C "$CO" for-each-ref --format='%(objectname)' refs/set-aside) $(sed -n 's/^done: //p' "$TP/plan.amend") [$(sed -n 's/^open: //p' "$TP/plan.amend")] $(ls -d "$TP"/delivery/sessions/*/ | wc -l)" \
+  "1 0 0 20 plan_amend $S1_TIP $OLD85 s1 [] $N85"
+printf 's1\ns2a\n' > "$TP/plan/order"; mv "$TP/plan/slices/s2.md" "$TP/plan/slices/s2a.md"; rm "$TP/plan.amend"; signed; answered
+run bash "$CONDUCTOR" "$TP"; expect "amending order to replace s2 with s2a completes cleanly" 0
+S85=$(bash "$LAUNCH" status "$TP" --slices); L85=$(bash "$LAUNCH" status "$TP" --land)
+is "s1 stays done without re-running while old s2 records stay gone after s2 leaves plan/order" \
+  "$(session_dirs s1 implementer) $(session_dirs s2a implementer) $(awk '$1 == "s1" || $1 == "s2a" { printf "%s:%s:%s ", $1, $2, $3 }' <<< "$S85")$(grep -c 's1-reviewer-1/findings/2\.md' <<< "$L85") $(grep -c 's2-reviewer-[12]/findings/2\.md' <<< "$L85") $(grep -c 's2\.1\.md' <<< "$L85")" \
+  "1 1 s1:done:2/1 s2a:done:1/1 1 0 0"
 
 fi; section_end
 if section align; then

@@ -246,6 +246,9 @@ cmd_redo() {
     || refuse "cannot redo from $from: ${tip:-nothing} is no longer an ancestor of HEAD (earlier commits moved by adoption or rebase)"
   printf 'from: %s\n\n%s\n' "$from" "$text" > "$D/redo" || refuse "cannot write $D/redo"
   rm -f "$D/approved" || refuse "cannot withdraw the earlier approval"
+  local drop
+  drop=$(active_rulings $(awk -v s="$from" '$0 == s { f = 1 } f' "$TOPIC/plan/order") land | tr '\n' ' ')
+  [ -z "$drop" ] || echo "$PROG: rulings that will stop holding: ${drop% }"
   echo "$PROG: recorded; the next launch sets the slices from $from aside and does them again: launch.sh launch $TOPIC"
 }
 with_lock() { # <command>...: run holding this topic's delivery lock; descendants close fd 9
@@ -323,10 +326,10 @@ cmd_land() {
 
 # the report the owner reads before he approves the landing
 land_report() {
-  local r f l n who base head
+  local r f d l v n who base head
   [ -f "$D/topic.kv" ] || { echo "the topic is not waiting for approval"; return 0; }
   kv_load "$D/topic.kv"
-  l=$(complete "$D/ledger.tsv" 2>/dev/null); fold_load
+  l=$(complete "$D/ledger.tsv" 2>/dev/null); v=$(live_rows); fold_load
   r=$(awk -F'\t' -v g="${F[gen]:-0}" 'NR > g && $2 == "await_approval" { last = $0 } END { print last }' <<< "$l")
   [ -n "$r" ] && [ -n "${F[awaiting]}${F[landed]}" ] && [ ! -e "$D/redo" ] && [ ! -e "$D/amend" ] || { echo "the topic is not waiting for approval"; return 0; }
   base=$(field "$r" onto); head=$(field "$r" head)
@@ -336,18 +339,22 @@ land_report() {
   f=$(awk '/^## Before landing[ \t]*$/ { on = 1; next } /^##? / { on = 0 } on && NF' "$TOPIC/plan/context.md" 2> /dev/null)   # the section, to the next of its level
   [ -z "$f" ] || { echo "before landing, the plan leaves to the owner:"; sed 's/^/  /' <<< "$f"; }
   echo "remote: $(field "$r" remote)"
-  r=$(awk -F'\t' '$2 == "rebase_begin"' <<< "$l" | grep -c .); n=$(grep -c $'\tinput=rebase\tattempt=1\t' <<< "$l")
+  r=$(awk -F'\t' '$2 == "rebase_begin"' <<< "$v" | grep -c .); n=$(grep -c $'\tinput=rebase\tattempt=1\t' <<< "$v")
   echo "rebases: $r$( [ "$r" -eq 0 ] || echo ", a session resolving conflicts in $n of them")"
   [ ! -s "$D/land-anchors" ] || { echo "code the plan rests on that changed on the target:"; sed 's/^/  /' "$D/land-anchors"; }
-  echo "notes the reviews left:"; for f in "$D"/sessions/*-reviewer-*/findings/*.md; do [ -e "$f" ] && [ "$(hdr "$f" class | sed -n 1p)" = note ] && echo "  $(hdr "$f" title | sed -n 1p) ($f)"; done
-  echo "fixes with nothing blocking, not reviewed again:"; awk -F'\t' '$2 == "fix" && /blocking=no/ { print "  " ($3 == "land" ? "the landing" : "slice " $3) ", after " substr($6, 7) }' <<< "$l"
+  echo "notes the reviews left:"
+  while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    for f in "$D/sessions/$d"/findings/*.md; do [ -e "$f" ] && [ "$(hdr "$f" class | sed -n 1p)" = note ] && echo "  $(hdr "$f" title | sed -n 1p) ($f)"; done
+  done < <(awk -F'\t' '$2 == "review" { for (i = 6; i <= NF; i++) if ($i ~ /^dir=/) print substr($i, 5) }' <<< "$v")
+  echo "fixes with nothing blocking, not reviewed again:"; awk -F'\t' '$2 == "fix" && /blocking=no/ { print "  " ($3 == "land" ? "the landing" : "slice " $3) ", after " substr($6, 7) }' <<< "$v"
   echo "blocking findings the owner accepted:"
-  awk -F'\t' '$2 == "accepted" { print $3 "\t" $0 }' <<< "$l" | while IFS=$'\t' read -r slice r; do
+  awk -F'\t' '$2 == "accepted" { print $3 "\t" $0 }' <<< "$v" | while IFS=$'\t' read -r slice r; do
     for f in "$D/sessions/$(field "$r" review)"/findings/*.md; do [ -e "$f" ] && [ "$(hdr "$f" class | sed -n 1p)" = blocking ] && echo "  slice $slice: $(hdr "$f" title | sed -n 1p) ($f)"; done
     echo "    accepted by $(field "$r" ruling)"
   done
-  echo "commits adopted from outside:"; awk -F'\t' '$2 == "adopt"' <<< "$l" | tr '\t' '\n' | sed -n -E 's/^(changed|added)=(.*)/  \1: \2/p'
-  echo "rulings:"; for f in $(ruling_names); do
+  echo "commits adopted from outside:"; awk -F'\t' '$2 == "adopt"' <<< "$v" | tr '\t' '\n' | sed -n -E 's/^(changed|added)=(.*)/  \1: \2/p'
+  echo "rulings:"; for f in $(active_rulings); do
     who=""; [ "$(hdr "$D/rulings/$f" by | sed -n 1p)" != pilot ] || who=" (the pilot's)"
     echo "  $f$who: $(sed '1,/^$/d' "$D/rulings/$f" | head -1)"
   done

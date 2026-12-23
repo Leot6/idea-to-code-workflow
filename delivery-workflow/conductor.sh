@@ -49,7 +49,7 @@ new_dir() { local n=1; while complete "$D/ledger.tsv" | grep -F $'\tdir='"$SLICE
 # quota limit. A step handed back parks the topic with the session kept.
 # SENT=1: its begin row is written already; ENDED=1: the runner ended it too.
 step() {
-  local how=$1 role=$2 dir=$3 input=${4:-} rc=0 waited kv n=1; local -a a=() what=("${@:5}") op=()
+  local how=$1 role=$2 dir=$3 input=${4:-} rc=0 waited reason kv n=1; local -a a=() what=("${@:5}") op=()
   case $how in
     start) a=(start "$dir" --topic "$TOPIC" --role "$role" --backend "$(role_kv "$SLICE" "$role" backend)"
               --model "$(role_kv "$SLICE" "$role" model)" --effort "$(role_kv "$SLICE" "$role" effort)"
@@ -60,11 +60,17 @@ step() {
   for kv in "${what[@]}"; do case $kv in op=*) op=("$kv") ;; esac; done
   [ -n "${SENT:-}" ] || ledger session "$SLICE" "role=$role" "dir=$(basename "$dir")" "how=$how" "${what[@]}" ${n:+"step=$n"} "outcome=running"
   [ -n "${ENDED:-}" ] || { bash "$RUN" "${a[@]}" > "$dir.log" 2>&1; rc=$?; }
-  OUTCOME=$(kvf "$dir/outcome.kv" status); waited=$(kvf "$dir/outcome.kv" waited)
-  # refused: outcome.kv is an earlier step's, unless a wait finds the step N it took up ended meanwhile; a wait refused otherwise leaves its step open
-  [ "$rc" -ne 2 ] || { [ "$how" = wait ] && [ "$(kvf "$dir/outcome.kv" step)" = "${N:-}" ]; } \
-    || { [ "$how" != wait ] || park session_unreadable "the runner would not wait on $(basename "$dir") (see $dir.log): its step stays open for the next launch"; OUTCOME=refused; waited=0; }
-  ledger session "$SLICE" "role=$role" "dir=$(basename "$dir")" "how=$how" "${op[@]}" "outcome=${OUTCOME:-none}" "reason=$(kvf "$dir/outcome.kv" reason)" "waited=${waited:-0}"
+  if [ "${ENDED:-}" = failed ]; then
+    OUTCOME=failed; waited=0; reason=""
+  else
+    OUTCOME=$(kvf "$dir/outcome.kv" status); waited=$(kvf "$dir/outcome.kv" waited); reason=$(kvf "$dir/outcome.kv" reason)
+    # refused: outcome.kv is an earlier step's, unless a wait finds the step N it took up ended meanwhile; a wait refused otherwise leaves its step open
+    [ "$rc" -ne 2 ] || { [ "$how" = wait ] && [ "$(kvf "$dir/outcome.kv" step)" = "${N:-}" ]; } \
+      || { [ "$how" != wait ] || park session_unreadable "the runner would not wait on $(basename "$dir") (see $dir.log): its step stays open for the next launch"; OUTCOME=refused; waited=0; reason=""; }
+    # handed back, then ended by hand: nobody can take the step up, so it is done again in a fresh session
+    [ -z "${ENDED:-}" ] || case " $HANDED " in *" $OUTCOME "*) OUTCOME=failed; reason="" ;; esac
+  fi
+  ledger session "$SLICE" "role=$role" "dir=$(basename "$dir")" "how=$how" "${op[@]}" "outcome=${OUTCOME:-none}" "reason=$reason" "waited=${waited:-0}"
   case $OUTCOME in
     done|failed) ;;
     refused) [ "$how" != continue ] || return 0
@@ -77,14 +83,18 @@ step() {
 
 # take_up: the step the last conductor left open (fold's open), as the
 # runner's records of its session show it: at work or handed back, it is
-# waited on; ended, its end row is written as it ended; never sent, it is
-# sent now, under its begin row, with the input it was given
+# waited on; ended, its end row is written as it ended (a handed-back or
+# outcome-less step ended by hand becomes failed); never sent, it is sent
+# now, under its begin row, with the input it was given
 end_ses() { [ ! -f "$1/session.kv" ] || [ "$(kvf "$1/session.kv" state)" = ended ] || bash "$RUN" stop "$1" > /dev/null 2>&1 || park session_unreadable "cannot end session $(basename "$1")"; }
 take_up() {
   local o d op in ENDED=""; fold_load; o=${F[open]}; [ -n "$o" ] || return 0
   d="$D/sessions/$(field "$o" dir)"; op=$(field "$o" op); in="$d.${op/:/.}"; [ "$(field "$o" how)" != start ] || in="$d.input"; SLICE=$(cut -f3 <<< "$o")
   case $(kvf "$d/session.kv" state) in
     starting|running|waiting|held) N=$(field "$o" step) step wait "$(field "$o" role)" "$d" "" ${op:+"op=$op"} ;;
+    ended) [ "$(kvf "$d/outcome.kv" step)" != "$(field "$o" step)" ] || ENDED=1
+           [ -n "$ENDED" ] || [ "$(kvf "$d/session.kv" step)" != "$(field "$o" step)" ] || ENDED=failed
+           SENT=1 step "$(field "$o" how)" "$(field "$o" role)" "$d" "$in" ${op:+"op=$op"} ;;
     *) [ "$(kvf "$d/outcome.kv" step)" != "$(field "$o" step)" ] || ENDED=1
        SENT=1 step "$(field "$o" how)" "$(field "$o" role)" "$d" "$in" ${op:+"op=$op"} ;;
   esac
@@ -157,7 +167,12 @@ redo() {
   git -C "$CO" update-ref "$ref" "$head" && git -C "$CO" reset -q --hard "$tip" \
     || park checkout_failed "cannot set the slices from $from aside: ${tip:-nothing} is not where the slice before it ended"
   for d in $(awk -v s="$from" '$0 == s { f = 1 } f' "$TOPIC/plan/order"); do [ ! -e "$D/progress/$d.md" ] || mv "$D/progress/$d.md" "$D/progress/$d.${ref##*/}.md" || exit 30; done   # their progress goes aside with what they made
-  grep -qF "kept at $ref:" "$D/notes.md" 2> /dev/null || { printf '\n## Done again from %s\n\n' "$from"; sed '1,/^$/d' "$D/redo"; printf '\nWhat was made before is kept at %s: reuse what still fits the plan.\n' "$ref"; } >> "$D/notes.md"
+  # what the slices done again left for later ones goes with them
+  [ ! -s "$D/notes.md" ] || { awk -v ids="$(awk -v s="$from" '$0 == s { f = 1 } f' "$TOPIC/plan/order" | tr '\n' ' ')" '
+    BEGIN { n = split(ids, o, " "); for (i = 1; i <= n; i++) gone["## slice " o[i] ","] = 1 }
+    /^## (slice [A-Za-z0-9_-]+, |the final gates. repair, |Done again from )/ { drop = (($1 " " $2 " " $3) in gone) || /^## the final/ }
+    !drop' "$D/notes.md" > "$D/notes.md.tmp" && mv "$D/notes.md.tmp" "$D/notes.md"; } || exit 30
+  grep -qF "kept at $ref:" "$D/notes.md" 2> /dev/null || { printf '\n## Done again from %s\n\n' "$from"; sed '1,/^$/d' "$D/redo"; printf '\nWhat was made before is kept at %s: take from it only what the plan or the words above ask for.\n' "$ref"; } >> "$D/notes.md"
   rows_of redo | grep -qF "kept=$ref" || ledger redo "$from" "from=$head" "kept=$ref" "$(sed '1,/^$/d' "$D/redo" | tr '\n' ' ' | head -c 2000)"
   rm -f "$D/park" "$D/park.screen" "$D/redo" 2> /dev/null; [ ! -e "$D/redo" ] || exit 30   # the request goes last, with the park its ruling answered: until it has, a conductor started again ends this redo
   exec bash "$HERE/conductor.sh" "$TOPIC"
@@ -220,7 +235,7 @@ kind() { read -r _ IMPL_PROMPT CHECK REVIEW REREVIEW FIX ASK STILL <<< "$(grep "
 # and the topic-wide ones, oldest first; "none" when there is none
 rulings() {
   local f out=""
-  for f in $(ruling_names "$1" topic); do out+="${out:+, }\`$D/rulings/$f\`"; done
+  for f in $(active_rulings "$1" topic); do out+="${out:+, }\`$D/rulings/$f\`"; done
   printf '%s' "${out:-none}"
 }
 

@@ -11,15 +11,17 @@ it states "without it: <an input; for a slice, what its `## Why` names> →
 nothing shows the project's supported use to produce that input: what you
 searched>". The project's rules are {RULES}, its gates the `gate.` lines
 of `{TOPIC}/topic.kv`. Constructing a failing input is not by itself enough
-to block: an "if left as is" finding outside supported use, outside the
-declared trust boundary (cooperating operator unless `context.md` declares an
-adversary), or assigned by the plan, project rules or interface contract to a
-caller or external check is a note ({CONTRACT}, "The plan"). Rare reachable
-cases and explicit security, permission, isolation, data-integrity or recovery
-requirements remain blocking. A finding asking for a guard, flag or
-compatibility layer names its scope basis, consequence and why this layer owns
-it; one asking for another test names an independent requirement-breaking
-implementation that existing related tests combined still pass on. A finding
+to block: an "if left as is" finding blocks only when you show (1) it lies
+within supported use (rare reachable cases included) — name the project
+command, caller, file or plan clause showing supported use produces the input
+(an input or setting only the review invented is a note) — or breaks an
+explicit security, permission, isolation, data-integrity or recovery
+requirement even if rare (cooperating operator unless `context.md` declares an
+adversary), and (2) this layer owns handling it under the plan, project rules
+or interface contract rather than a caller or external check ({CONTRACT},
+"The plan"). A finding asking for another test names an independent
+requirement-breaking implementation that existing related tests combined still
+pass on. A finding
 that proposes another way of doing something states the concrete gain (fewer slices, a kind of risk removed) and which sentence of the core
 need it serves. When you write that something does not exist or is not
 used, state what you searched.

@@ -178,18 +178,26 @@ final gate passed there is a trial and the conductor runs it again.
 ## Reviews
 
 A review classes each finding `blocking`, `rule` or `note`, the first that
-fits (`prompts/findings-form.md`). Blocking: behaviour, correctness,
-conformance to the plan, an independent missing test, or a duplicate of
-something the repository has, within the scope, trust and ownership
-boundaries of `prompts/findings-form.md`. Rule: a written rule of the project's
-rules file, quoted, or a text the change left stating as current a rule, a value
-or a name it replaced or removed. Note: anything else. The verdict follows the
-findings: `findings` when one blocks, else `conforms`; `plan_amend` when the
-plan must change. A finding whose result line and file disagree, or that has
-only one of the two, counts as blocking. A reviewer runs in the topic checkout
-with no OS write sandbox: read-only review is enforced by its prompt and by the
-conductor's before/after git check (`reviewer_changed_code`), not by OS
-permissions.
+fits (`prompts/findings-form.md`): an owner ruling comes first, then any
+bounded blocking rule the plan states within its scope (never excusing
+crashes, corrupted state, refusing sound supported-use inputs, explicit
+security/permission/isolation/data-integrity/recovery requirements, `rule`
+findings, or invalid tests), then the default classes. Blocking: behaviour,
+correctness, conformance to the plan, a missing test where existing tests and
+gates still pass on a broken implementation for an assigned slice requirement,
+a behavioural blocking defect fixed in the review, or a removed/vacuous test,
+or a duplicate of something the repository has, grounded in supported use (a
+named command, caller, file or plan clause) or declared security, permission,
+isolation, data-integrity or recovery requirements within the trust and
+ownership boundaries of `prompts/findings-form.md`. Rule: a written rule of
+the project's rules file, quoted, or a text the change left stating as current
+a rule, a value or a name it replaced or removed. Note: anything else. The
+verdict follows the findings: `findings` when one blocks, else `conforms`;
+`plan_amend` when the plan must change. A finding whose result line and file
+disagree, or that has only one of the two, counts as blocking. A reviewer runs
+in the topic checkout with no OS write sandbox: read-only review is enforced
+by its prompt and by the conductor's before/after git check
+(`reviewer_changed_code`), not by OS permissions.
 
 ## Parks
 

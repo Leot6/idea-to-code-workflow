@@ -43,11 +43,9 @@ input change alone without editing source; one that fails earlier or only by
 editing source is a blocking finding.
 Distinguish a case's own validity from the suite's coverage. Each case added
 or changed must fail on the specific fault it claims to lock; missing a
-different, unrelated fault does not invalidate it. Demanding another test is
-a blocking finding only when you name a nearly-right implementation (a rule
-left out, wrong order, wrong edge, wrong case) that breaks a requirement of
-this slice, the input on which it goes wrong, and show that this slice's and
-existing related tests combined still pass on it.
+different, unrelated fault does not invalidate it. Demanding another test on
+code that handles the input correctly follows the missing-test rule under
+Findings below.
 
 Form your own conclusion and write it to `{SESSION}/review.md` before you
 open the implementer's notes, `{NOTES}`. A departure from the plan the notes

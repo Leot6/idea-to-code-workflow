@@ -163,7 +163,11 @@ followed by at least one non-blank line.
   without it: it names the cases that already hold that behaviour, green
   before it and after, and for a case it adds or changes, the nearly-right
   implementation that case is red on. What it changes is read in its diff;
-  no case asserts it.
+  no case asserts it. For a part that builds a check or validator, bound its
+  acceptance with the finite list of mistakes it must catch and state what it
+  leaves out (such as bypasses or unlisted patterns); missing an unlisted
+  mistake is not a breach of its contract, though crashing, refusing sound
+  supported-use inputs, or corrupting state still is.
 
 Optional sections: `## Reference commits`, `## Invariants` (the ones this
 slice touches), `## Pitfalls` (slice-local rejected options and empirical

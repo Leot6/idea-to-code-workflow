@@ -53,7 +53,9 @@ check() { # <repository>
       echo "check_caps: $key has a cap and names nothing"; bad=1; continue
     fi
     mode=${modes[$key]}; limit=${caps[$key]}; unit=lines; [ "$mode" != w ] || unit=words
-    n=$(count "$mode" "$repo" "${here[@]}")
+    if ! n=$(count "$mode" "$repo" "${here[@]}"); then
+      echo "check_caps: cannot count $key"; bad=1; continue
+    fi
     if [ "$n" -gt "$limit" ]; then
       echo "check_caps: $key holds $n $unit, over its cap of ${limit}${mode/#l/}"; bad=1
     else
@@ -75,7 +77,7 @@ self_test() {
   seq 50 > "$T/r/big"
   try() { # <label> <expected rc> <caps.kv lines>...
     local label=$1 want=$2; shift 2
-    printf '%s\n' "$@" > "$T/r/tools/caps.kv"; check "$T/r" > /dev/null; rc=$?
+    printf '%s\n' "$@" > "$T/r/tools/caps.kv"; check "$T/r" > /dev/null 2>&1; rc=$?
     cases=$((cases + 1))
     if [ "$rc" -eq "$want" ]; then echo "  ok   $label"; else echo "  FAIL $label (rc $rc, expected $want)"; fails=$((fails + 1)); fi
   }
@@ -92,6 +94,8 @@ self_test() {
   try "a cap that names nothing fails" 1 .=2 x=4 tools=10 gone=5
   try "a cap that is not a number fails" 1 .=2 x=1,200 tools=10
   try "a malformed word cap fails" 1 .=2 x=4w2 tools=10
+  git -C "$T/r" add x/f && rm "$T/r/x/f"
+  try "a missing tracked file fails closed" 1 .=2 x=4 tools=10 x/f=4w
   echo "summary: $((cases - fails)) passed, $fails failed"
   [ "$fails" -eq 0 ]
 }

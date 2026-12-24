@@ -105,7 +105,7 @@ diagnosed, never re-run-to-green; commits are single-purpose.**
   `check_all` also reads every commit and tag with it (`--commits HEAD`,
   `--tags`), as the push door and CI will: a scanner or list change re-reads
   them all. It needs the whole history, so it refuses a shallow clone.
-- `bash tools/check_caps.sh` — after any edit: every line cap in
+- `bash tools/check_caps.sh` — after any edit: every line and word cap in
   `tools/caps.kv`, which changes only on the owner's word ("Rules that bite
   agents"). Its `--self-test` after touching the checker.
 - `bash tools/schedule.sh --self-test` — after a `tools/schedule.sh` or `tools/section.sh` edit.

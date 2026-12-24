@@ -74,8 +74,7 @@ names that thing and says the owner kept it knowing that. One with no such
 outcome stands only when its line says he kept it knowing so. Assume a
 cooperating operator on their own machine unless `context.md` declares an
 adversary or untrusted boundary; explicit security, permission, isolation,
-data-integrity and recovery requirements bind within that boundary, and rare
-inputs supported use genuinely produces stay in scope. Constructing a failing
+data-integrity and recovery requirements bind within that boundary. Constructing a failing
 input does not by itself expand scope: a new defense needs a supported-use or
 declared-boundary basis, a real consequence, and ownership grounded in the
 plan, project rules or interface contract rather than assigned to a caller or

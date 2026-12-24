@@ -50,8 +50,7 @@ protocols and prompts carry them to the sessions.
   work. Over-defense looks like hashes nothing reads, hardening what has no
   users, auditing a patch while the feature stays unwritten, a reviewer that
   fails everything, or a guard whose reason is the previous guard; a digest
-  that saves re-reading a large file, or a rare input the project's own
-  documentation produces, is not.
+  that saves re-reading a large file is not.
 - **Ask three questions of every self-check case and every mutant, in this
   order; a "no" ends it.** What need not exist is not run, and what need not
   run now is not made faster: running less saves far more than running

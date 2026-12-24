@@ -12,11 +12,11 @@ nothing shows the project's supported use to produce that input: what you
 searched>". The project's rules are {RULES}, its gates the `gate.` lines
 of `{TOPIC}/topic.kv`. Constructing a failing input is not by itself enough
 to block: an "if left as is" finding blocks only when you show (1) it lies
-within supported use (rare reachable cases included) — name the project
+within supported use — name the project
 command, caller, file or plan clause showing supported use produces the input
 (an input or setting only the review invented is a note) — or breaks an
 explicit security, permission, isolation, data-integrity or recovery
-requirement even if rare (cooperating operator unless `context.md` declares an
+requirement (cooperating operator unless `context.md` declares an
 adversary), and (2) this layer owns handling it under the plan, project rules
 or interface contract rather than a caller or external check ({CONTRACT},
 "The plan"). A finding asking for another test names an independent

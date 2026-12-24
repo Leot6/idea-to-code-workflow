@@ -57,9 +57,8 @@ Templates for the files you write are in `templates/`.
 - **Necessary and sufficient.** Propose what the core need requires within
   the project's supported use, declared trust boundary and ownership rules
   (`contract/PLAN.md`, "The plan"): no guard, flag, compatibility layer or
-  check for a case nothing shows that use to reach; rare reachable cases and
-  declared security, permission, isolation, data-integrity or recovery
-  requirements stay in scope. Every requirement, the owner's own included,
+  check for a case nothing shows that use to reach; declared security,
+  permission, isolation, data-integrity or recovery requirements stay in scope. Every requirement, the owner's own included,
   and every part of the plan answers one question: what goes wrong without it?
 - **What blocks.** A review finding blocks only when it can state: "if left
   as is: <a concrete input or step> → <the wrong result, or the step that

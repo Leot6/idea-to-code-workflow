@@ -63,7 +63,7 @@ keep the cases it names green, and add none to assert what it changed. Read
 code and documents whole before you rely on them, choose the simplest design
 that will last, and add no guard, flag or compatibility layer outside
 supported use or declared requirements (assume a cooperating operator unless
-`context.md` declares an adversary; keep rare reachable cases protected).
+`context.md` declares an adversary).
 Anchor comments and tests on what a cold future reader cannot re-derive —
 domain rules, non-obvious empirical constraints, and observable behaviour
 rather than replaceable internal structure — while keeping correctness,

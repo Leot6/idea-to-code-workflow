@@ -132,7 +132,12 @@ cmd_launch() {
   # park as it was, its repeated notice too
   start_checks "$outside"
   if parked && needs_ruling "$(kvf "$P" reason)" && [ ! -e "$D/amend" ] && [ ! -e "$D/redo" ]; then   # handed back or done again: no ruling
-    f=$(ruling_for "$(kvf "$P" id)") || refuse "still parked ($(kvf "$P" reason)): $(kvf "$P" detail)"$'\n'"answer it first: launch.sh rule $TOPIC --text '...'"
+    if review_limit "$(kvf "$P" reason)" "$(kvf "$P" step)"; then
+      f=$(ruling_for "$(kvf "$P" id)") && [ "$(hdr "$f" accept | sed -n 1p)" = yes ] \
+        || refuse "still parked ($(kvf "$P" reason), last review $MAX_REVIEWS of $MAX_REVIEWS): $(kvf "$P" detail)"$'\n'"answer with: launch.sh rule $TOPIC --accept --text '...', or launch.sh amend $TOPIC --text '...'"
+    else
+      f=$(ruling_for "$(kvf "$P" id)") || refuse "still parked ($(kvf "$P" reason)): $(kvf "$P" detail)"$'\n'"answer it first: launch.sh rule $TOPIC --text '...'"
+    fi
   fi
   if [ -z "$inplace" ]; then
     git -C "$WF_ROOT" rev-parse -q --verify HEAD > /dev/null || refuse "the workflow is not a git checkout; launch it with --in-place"
@@ -186,7 +191,9 @@ cmd_rule() {
   done
   [ -n "$text" ] || die "$usage"
   [ -z "$accept" ] || { parked && case $(kvf "$P" reason) in review_findings|rebase_findings|land_conflict) ;; *) false ;; esac; } \
-    || refuse "--accept accepts what a second review still finds, or a rebase as its session left it: the topic is not parked for that"
+    || refuse "--accept accepts what a review park still finds, or a rebase as its session left it: the topic is not parked for that"
+  [ -n "$accept" ] || ! parked || ! review_limit "$(kvf "$P" reason)" "$(kvf "$P" step)" \
+    || refuse "review $MAX_REVIEWS of $MAX_REVIEWS still blocks: no further fix; use --accept to accept as is, or amend to change the plan"
   if parked; then
     to=$(kvf "$P" id); slice=$(kvf "$P" slice); [ "$slice" != - ] || slice=topic; [ -z "$scope" ] || slice=topic
     [ "$(kvf "$P" step)" != land ] || slice=land

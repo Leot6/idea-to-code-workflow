@@ -56,7 +56,9 @@ headline() {
       lr "$(paint '1;33' '⏸ PARKED — needs you')" "$(paint 2 "$age")"
       row reason "${PARK[reason]:-?} · slice ${PARK[slice]:--} · ${PARK[step]:--}"
       park_detail
-      if needs_ruling "${PARK[reason]:-}"; then row next "$(cmd 62 rule "--text '…'")"; cont "then $(cmd 57 launch)"
+      if review_limit "${PARK[reason]:-}" "${PARK[step]:-}"; then
+        row next "$(cmd 62 rule "--accept --text '…'")"; cont "or $(cmd 59 amend "--text '…'")"
+      elif needs_ruling "${PARK[reason]:-}"; then row next "$(cmd 62 rule "--text '…'")"; cont "then $(cmd 57 launch)"
       else case ${PARK[reason]:-} in
         plan_amend) if [ -f "$TOPIC/plan.amend" ]; then row next "planning amends the plan and it converges again"; cont "then $(cmd 57 launch)"
           else row next "$(cmd 62 launch)"; cont "the amended plan has converged"; fi ;;

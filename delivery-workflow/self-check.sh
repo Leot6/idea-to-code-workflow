@@ -386,11 +386,27 @@ is "what he accepts in a slice done again is recorded too" "$RC $(kinds | tr ' '
 topic t61; reviewer "$blocks_twice"; run bash "$CONDUCTOR" "$TP"; answer "bound it at five"
 run bash "$CONDUCTOR" "$TP"; expect "a ruling that says what to change" 0
 is "goes to the implementer, and a fresh review judges again" "$(reviews)$(grep -c 'rulings/s1\.' "$TP/delivery/sessions/s1-implementer-1/input.3.md")" "findings findings conforms 1"
-blocks_thrice="turn() { case \$(basename \"\$DIR\") in s1-reviewer-4) result status=done verdict=conforms ;; *) $(finding 1 blocking) result status=done verdict=findings finding.1=blocking ;; esac; end_turn; }"
-topic t63; reviewer "$blocks_thrice"; run bash "$CONDUCTOR" "$TP"; answer "bound it at five"
-run bash "$CONDUCTOR" "$TP"; answer "and log each retry"
-run bash "$CONDUCTOR" "$TP"; expect "a ruling acted on, and another after the next review" 0
-is "each asked for once: the reviews go on from where they were" "$(reviews)" "findings findings findings conforms "
+blocks_all="turn() { $(finding 1 blocking) result status=done verdict=findings finding.1=blocking; end_turn; }"
+topic t63; signed; reviewer "$blocks_all"; run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --text "bound it at five" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"
+is "a third review that still blocks parks at review.3" "$RC $(kvf "$TP/delivery/park" reason) $(kvf "$TP/delivery/park" step) $(reviews)" "20 review_findings review.3 findings findings findings "
+run bash "$LAUNCH" rule "$TP" --text "try one more fix"; rc_r3=$RC
+mkdir -p "$TP/delivery/rulings"; printf 'park: %s\nscope: slice\n\nhand-written fix\n' "$(kvf "$TP/delivery/park" id)" > "$TP/delivery/rulings/s1.99.md"
+run bash "$LAUNCH" launch "$TP" --in-place; rc_l3=$RC
+answered; run bash "$CONDUCTOR" "$TP"; rc_c3=$RC
+is "after review 3, plain rule is refused and a non-accept ruling cannot start a fourth review" \
+  "$rc_r3 $rc_l3 $rc_c3 $(kvf "$TP/delivery/park" reason) $(kvf "$TP/delivery/park" step) $(reviews)$(grep -c 'after=s1-reviewer-3' "$TP/delivery/ledger.tsv")" \
+  "1 1 20 review_findings review.3 findings findings findings 0"
+run bash "$LAUNCH" rule "$TP" --accept --text "accept after three"; rc_a3=$RC; answered; run bash "$CONDUCTOR" "$TP"
+is "while rule --accept still completes the slice with no fourth review" \
+  "$rc_a3 $RC $(reviews)$(kinds | tr ' ' '\n' | grep -c '^accepted$') $(kinds | tr ' ' '\n' | grep -c '^slice_done$')" \
+  "0 0 findings findings findings 1 1"
+topic t63b; signed; reviewer "$blocks_all"; run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --text "try once" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"; run bash "$LAUNCH" amend "$TP" --text "change the plan instead"; rc_am3=$RC
+answered; run bash "$CONDUCTOR" "$TP"
+is "after review 3, amend still hands the plan back" "$rc_am3 $RC $(kvf "$TP/delivery/park" reason) $(hdr_cause "$TP/plan.amend")" "0 20 plan_amend owner"
+printf 'amended\n' >> "$TP/plan/slices/s1.md"; rm "$TP/plan.amend"; signed; answered; reviewer "$(cat "$T/reviewer")"; run bash "$CONDUCTOR" "$TP"
+is "and once amended, the slice gets a fresh review from round 1" "$RC $(awk -F'\t' '$2 == "unpark" && /reason=plan_amend/ { u = 1 } u && $2 == "review" { print $6, $7; exit }' "$TP/delivery/ledger.tsv")" "0 round=1 verdict=conforms"
 topic t115; reviewer "$blocks_twice"; implementer 'turn() { [ "$(basename "$DIR"):$1" != s1-implementer-1:3 ] || return 0; printf "x\n" >> a.txt; git commit -q -am "add line $1"; result status=done; end_turn; }'
 run bash "$CONDUCTOR" "$TP"; answer "bound it at five"; run bash "$CONDUCTOR" "$TP"; park_then=$(kvf "$TP/delivery/park" reason); answered; run bash "$CONDUCTOR" "$TP"
 is "a ruled fix its session failed is made by a fresh one, and the park that came between does not have the owner asked again" \
@@ -834,6 +850,13 @@ is "a plain ruling on it is fixed as ruled, folded, and a fresh review judges ag
   "$RC $(kinds | grep -c accepted) $(session_dirs land reviewer) $(grep -c 'rulings/land\.' "$TP/delivery/sessions/land-implementer-1.fix.land-reviewer-2") $(git -C "$CO" rev-list --count main..HEAD)" "0 0 3 1 1"
 is "rebase implementer, review and rereview each receive active landing rulings" \
   "$(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/land-implementer-1/input.1.md") $(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/land-reviewer-1/input.1.md") $(grep -c 'rulings/land\.' "$TP/delivery/sessions/land-reviewer-3/input.1.md") $(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/land-reviewer-3/input.1.md")" "1 1 1 1"
+topic t106b; acting "$against"
+reviewer "turn() { case \$(basename \"\$DIR\") in land-*) $(finding 1 blocking) result status=done verdict=findings finding.1=blocking ;; *) result status=done verdict=conforms ;; esac; end_turn; }"
+run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --text "try once" > /dev/null; answered; run bash "$CONDUCTOR" "$TP"
+run bash "$LAUNCH" rule "$TP" --text "try twice"; rc_rb3=$RC
+run bash "$LAUNCH" rule "$TP" --accept --text "keep rebase"; rc_rba=$RC; answered; run bash "$CONDUCTOR" "$TP"
+is "a third blocking rebase review refuses plain rule and completes on rule --accept" \
+  "$rc_rb3 $rc_rba $RC $(session_dirs land reviewer) $(tail -1 "$TP/delivery/ledger.tsv" | cut -f2)" "1 0 0 3 await_approval"
 topic t58; implementer "turn() { case \$(basename \"\$DIR\") in
     land-*) printf 'which side?\\n' > \"\$DIR/question.md\"; result status=blocked ;;
     *) printf 'x\\n' >> a.txt; git commit -q -am 'add a line'; ( cd '$T/t58-repo' && $against ); result status=done ;;
@@ -1417,6 +1440,9 @@ is "its clocks stopped where it stopped" "$(sed -n 's/^  slice  *work \([^ ]*\) 
 driven; frame; is "one its supervisor drives runs" "$(state_is)" RUNNING
 ses s1-implementer-1 waiting; frame; is "and waits while its step waits out a quota limit" "$(state_is)" LIMIT_WAIT
 pk blocked; frame; is "a park nobody answered stops it, whatever runs, and only a ruling answers it" "$(state_is) $(grep -c 'launch.sh rule' <<< "$OUT")" "PARKED 1"
+printf 'reason=review_findings\nslice=s1\nstep=review.3\nt=%s\nid=1.2\nnotified=1\nresolved=0\ndetail=still blocks\n' "$NOWT" > "$TP/delivery/park"
+frame; is "a park on review 3 offers --accept or amend and fits 74 columns" \
+  "$(state_is) $(grep -c 'launch.sh rule .* --accept' <<< "$OUT") $(grep -c 'launch.sh amend ' <<< "$OUT") $(fits "$OUT" && echo fits)" "PARKED 1 1 fits"
 pk operator_stop; frame; is "a park a launch answers says so" "$(state_is) $(grep -c 'launch.sh rule' <<< "$OUT") $(grep -c 'launch.sh launch' <<< "$OUT")" "PARKED 0 1"
 pk plan_amend; : > "$TP/plan.amend"; frame; a=$(sed -n 's/^  next  *launch[.]sh \([a-z]*\).*/\1/p' <<< "$OUT"); rm "$TP/plan.amend"; frame
 is "a plan handed back is planning's to amend first; once it has converged again, the next step is a launch" "${a:-none} $(sed -n 's/^  next  *launch[.]sh \([a-z]*\).*/\1/p' <<< "$OUT")" "none launch"

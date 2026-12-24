@@ -442,7 +442,7 @@ review() {
   else
     head=$(git -C "$CO" rev-parse HEAD) && before=$(git -C "$CO" status --porcelain --untracked-files=all) \
       || park checkout_failed "cannot read the topic checkout before review"
-    [ "$round" -eq 1 ] || { prompt=$REREVIEW; more=(PREV="$REV" FROM="$REV_HEAD"); }
+    [ "$round" -eq 1 ] || { prompt=$REREVIEW; more=(PREV="$REV" FROM="$REV_HEAD" ROUND="$round"); }
     keyed "review:${F[cuts]}.$round" reviewer "$prompt" SLICE="$SLICE" PLAN="$TOPIC/plan" CHECKOUT="$CO" BASE="$BASE" HEAD="$head" \
       RULES="${KV[rules]:-(the project declares none)}" GATES="$D/gates.tsv" NOTES="$IMPL/notes.md" PRIOR_NOTES="$D/notes.md" RULINGS="$(rulings "$SLICE")" \
       PREPARE="${KV[prepare]:-it declares none}" ONTO="$ONTO" OLD_BASE="$OLD_BASE" BEFORE="$BEFORE" ITEM="$ITEM" SPEC="$SPEC" "${more[@]}"
@@ -513,23 +513,27 @@ begin() {
   item_result; STEP=check; $CHECK
 }
 
-# reviews: a review that blocks gets one fix and a fresh review. When the
-# second still blocks, the owner rules: he accepts what is left, and the item
-# is done as it is; or the implementer fixes as he says, and a fresh review
-# judges again. Rule findings with nothing blocking go back once and are not
-# reviewed again; notes stay recorded without starting a fix.
+# reviews: a review that blocks gets one fix and a fresh review (round 2). When
+# round 2 still blocks, the owner accepts (--accept), amends the plan, or rules
+# one last fix, judged by a third and final review. When round 3 still blocks,
+# only --accept, amend or redo answers: no further fix runs. Rule findings with
+# nothing blocking go back once and are not reviewed again; notes start no fix.
 reviews() {
-  local round=1 r=""
+  local round=1 r="" msg
   review 1
   while [ "$VERDICT" = findings ]; do
+    msg="review $round of $ITEM still finds blocking problems: $REV/review.md"
+    [ "$round" -lt "$MAX_REVIEWS" ] || msg="review $round of $ITEM is the last ($MAX_REVIEWS max) and still blocks (rule --accept or amend): $REV/review.md"
     # asked once: a fix that began was ruled on, whatever park came between it and its row
     if [ "$round" -ge 2 ] && ! recorded fix "after=$(basename "$REV")" && [ -z "${F[op.fix:$(basename "$REV")]:-}" ]; then
-      r=$(ruled "$STILL" "review.$round") || { STEP="review.$round"; park "$STILL" "review $round of $ITEM still finds blocking problems: $REV/review.md"; }
+      r=$(ruled "$STILL" "review.$round") || { STEP="review.$round"; park "$STILL" "$msg"; }
       if [ "$(hdr "$r" accept | sed -n 1p)" = yes ]; then
         recorded accepted "review=$(basename "$REV")" || ledger accepted "$SLICE" "round=$round" "review=$(basename "$REV")" "ruling=$(basename "$r")"
         TOFIX=""; break
       fi
+      [ "$round" -lt "$MAX_REVIEWS" ] || { STEP="review.$round"; park "$STILL" "$msg"; }
     fi
+    [ "$round" -lt "$MAX_REVIEWS" ] || { STEP="review.$round"; park "$STILL" "$msg"; }
     fix "$r"; r=""; round=$((round + 1)); review "$round"
   done
   [ -z "$TOFIX" ] || fix

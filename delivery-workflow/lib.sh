@@ -25,6 +25,7 @@ cmd_fp() { printf '%s' "$1" | git hash-object --stdin; }   # <command> -> its fi
 # A conductor's limits, which a reader of the run shows against its counts
 ATTEMPTS=3                                     # fresh sessions per step and launch
 FIXES=2                                        # repairs per slice and launch, after a failed check
+MAX_REVIEWS=3                                  # reviews per item and generation; after the last, only --accept, amend or redo
 
 # clean <topic> <checkout>: no tracked file changed or staged, and every
 # untracked path is one delivery/leftovers lists (what a prepare command or a
@@ -193,6 +194,13 @@ park() {
 # "Parks"); any other park is answered by launching again.
 RULED_PARKS="blocked review_findings branch_moved land_conflict rebase_findings"
 needs_ruling() { case " $RULED_PARKS " in *" $1 "*) return 0 ;; esac; return 1; }   # <park reason>
+review_limit() { # <reason> <step>: parked on the last review round (no further fix)
+  case $1:$2 in
+    review_findings:review.*|rebase_findings:review.*)
+      local r=${2#review.}; case $r in ''|*[!0-9]*) return 1 ;; *) [ "$r" -ge "$MAX_REVIEWS" ] ;; esac ;;
+    *) return 1 ;;
+  esac
+}
 supervised() { # <topic>: its supervisor runs (pid+start when recorded; exact command match for legacy records)
   local f="$1/delivery/supervisor" pid st args
   [ -f "$f" ] || return 1

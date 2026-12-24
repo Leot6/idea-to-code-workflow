@@ -169,9 +169,10 @@ must never cite in `.privacy-repos`, both gitignored at this root.
 - A stage's documents point at files, never at a topic's records, and carry
   no dates.
 - Before proposing a check, rule or safeguard, read `LESSONS.md`. Never encode
-  an issue seen in only one topic into the workflow; add a rule to prompts or
-  protocols only by deleting or merging an existing one first (ask the owner
-  before growing total rules).
+  an issue seen in only one topic into the workflow. Prefer program bounds over
+  more prompt rules; when adding a prompt or protocol rule, trim or merge
+  redundancy first to stay within the word caps in `tools/caps.kv` (ask the
+  owner before raising any cap).
 - Staying within a line cap by packing statements onto one line or moving
   content to the wrong directory does not count: cut redundancy under the same
   cap first, and ask the owner only when none is left.

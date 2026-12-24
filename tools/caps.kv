@@ -1,14 +1,21 @@
-# Line caps, read by tools/check_caps.sh: each top-level directory, the
-# root's own files as `.`, and LESSONS.md. A cap changes only on the owner's
+# Size caps, read by tools/check_caps.sh: lines per top-level directory (the
+# root's own files as `.`) and LESSONS.md, plus tight word caps (`<n>w`) on
+# prompts and core contracts/protocols. A cap changes only on the owner's
 # word; AGENTS.md says how a change stays within one.
-.=1500
-contract=2000
-delivery-workflow=5000
-.githooks=500
-figures=500
-.github=500
-planning-workflow=4000
-privacy=3000
-runner=4000
-tools=500
+.=1200
+contract=1600
+delivery-workflow=4600
+.githooks=150
+figures=300
+.github=150
+planning-workflow=3400
+privacy=2700
+runner=3200
+tools=400
 LESSONS.md=100
+delivery-workflow/prompts=3200w
+planning-workflow/prompts=4100w
+contract/PLAN.md=3700w
+delivery-workflow/protocol.md=4100w
+delivery-workflow/pilot.md=1100w
+planning-workflow/protocol.md=5200w

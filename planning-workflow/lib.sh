@@ -86,11 +86,11 @@ fact_fps() {
     ids+=("$id"); if [ "$rc" -ne 0 ]; then files+=(""); else files+=("$t/$n"); fi
   done < <(rows "$1/planning/facts.md" F | cells 1)
   [ "$n" -eq 0 ] || mapfile -t fps < <(for p in "${files[@]}"; do [ -z "$p" ] || printf '%s\n' "$p"; done | git hash-object --no-filters --stdin-paths 2>/dev/null)
+  rm -rf "$t"
   i=0; for n in "${!ids[@]}"; do
     if [ -z "${files[n]}" ]; then p=-; else p=${fps[i]:--}; i=$((i + 1)); fi
     printf '%s\t%s\n' "${ids[n]}" "$p"
   done
-  rm -rf "$t"
 }
 
 # A session's result counts when the runner judged the step done, the result

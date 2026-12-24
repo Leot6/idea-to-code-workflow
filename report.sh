@@ -75,6 +75,7 @@ my @num = (span => defined $landed && defined $first ? $landed - $first : 'open'
   'delivery.wall' => wall(@D), 'delivery.open' => (sum(@D))[1], 'delivery.slices' => scalar keys %done, 'delivery.commits' => scalar(map { keys %$_ } values %com),
   generations => $gen, 'implementer.secs' => (sum(in(4)))[0], 'reviewer.secs' => (sum(in(5)))[0],
   'reviews.first' => $n{1} // 0, 'reviews.first.blocking' => $n{'1findings'} // 0, 'reviews.second' => $n{2} // 0, 'reviews.second.pass' => $n{'2conforms'} // 0,
+  'reviews.third' => $n{3} // 0, 'reviews.third.pass' => $n{'3conforms'} // 0,
   'gates.runs' => scalar @G, 'gates.secs' => eval { my $s = 0; $s += $_->[3] for @G; $s }, 'gates.red' => scalar(grep { $_->[2] ne '0' } @G),
   parks => scalar @K, 'parks.secs' => (sum(@K))[0], 'parks.open' => (sum(@K))[1], 'parks.plan' => scalar @H, 'parks.plan.secs' => (sum(@H))[0],
   'owner.parks' => @O - $appr, 'owner.approvals' => $appr, 'owner.secs' => (sum(@O))[0], 'owner.open' => (sum(@O))[1]);
@@ -87,8 +88,8 @@ my @fig = ([hrs($v{span}), defined $landed ? 'from the first planning session to
   ["$v{'planning.sessions'} sessions", join '; ', 'planning, ' . hrs($v{'planning.secs'}) . left($v{'planning.open'}) . ": $v{'first.sessions'} sessions and $v{'first.briefs'} briefs to the first signature",
     map { "amendment $_: " . $v{"amend.$_.sessions"} . ' sessions, ' . $v{"amend.$_.briefs"} . ' briefs, delivery stopped ' . hrs($v{"amend.$_.park"}) } 1 .. @H],
   ["$v{'delivery.slices'} slices", "$v{'delivery.commits'} commits; sessions: implementer " . hrs($v{'implementer.secs'}) . ', reviewer ' . hrs($v{'reviewer.secs'}) . left($v{'delivery.open'}) . "; $v{generations} generations"],
-  [pct(@v{qw(reviews.first.blocking reviews.first)}) . ' → ' . pct(@v{qw(reviews.second.pass reviews.second)}),
-    "first reviews that blocked ($v{'reviews.first.blocking'}/$v{'reviews.first'}); passed after one fix ($v{'reviews.second.pass'}/$v{'reviews.second'})"],
+  [pct(@v{qw(reviews.first.blocking reviews.first)}) . ' → ' . pct(@v{qw(reviews.second.pass reviews.second)}) . ($v{'reviews.third'} ? ' → ' . pct(@v{qw(reviews.third.pass reviews.third)}) : ''),
+    "first reviews that blocked ($v{'reviews.first.blocking'}/$v{'reviews.first'}); passed on round 2 ($v{'reviews.second.pass'}/$v{'reviews.second'})" . ($v{'reviews.third'} ? "; on round 3 ($v{'reviews.third.pass'}/$v{'reviews.third'})" : '')],
   ["$v{'gates.runs'} gate runs", hrs($v{'gates.secs'}) . " in all, $v{'gates.red'} red"],
   ["$v{parks} parks · " . hrs($v{'parks.secs'}), "handed back to planning: $v{'parks.plan'}, " . hrs($v{'parks.plan.secs'}) . left($v{'parks.open'}) . '; waiting on you: '
     . hrs($v{'owner.secs'}) . left($v{'owner.open'}) . ", rulings $v{'owner.parks'}, approvals $v{'owner.approvals'}"]);
@@ -179,6 +180,7 @@ s 81 90 S1 S1-reviewer-1 start done
 116 launch -
 116 ruling S1 file=S1.1.md
 116 unpark S1 reason=review_findings
+116 review S1 round=3 verdict=conforms
 116 commit S1 commit=c1
 116 slice_done S1
 s 120 130 S2 S2-implementer-1 start overloaded
@@ -219,9 +221,10 @@ EOF
   tr ' ' '\n' <<< "span=24060 planning.wall=4800 planning.sessions=6 planning.secs=6600 planning.open=1 first.sessions=3 first.briefs=1
     amendments=2 amend.1.sessions=2 amend.1.briefs=1 amend.1.park=2400 amend.2.sessions=1 amend.2.briefs=1 amend.2.park=3000
     delivery.wall=4560 delivery.open=0 delivery.slices=2 delivery.commits=2 generations=4 implementer.secs=4020 reviewer.secs=540
-    reviews.first=3 reviews.first.blocking=2 reviews.second=2 reviews.second.pass=1 gates.runs=2 gates.secs=170 gates.red=1
+    reviews.first=3 reviews.first.blocking=2 reviews.second=2 reviews.second.pass=1 reviews.third=1 reviews.third.pass=1 gates.runs=2 gates.secs=170 gates.red=1
     parks=5 parks.secs=7200 parks.open=0 parks.plan=2 parks.plan.secs=5400 owner.parks=1 owner.approvals=3 owner.secs=7260 owner.open=0" | grep . > "$T/want"
   numbers | diff "$T/want" - | sed 's/^/       /'; verdict "a landed topic: every number as worked out by hand" "${PIPESTATUS[1]}"
+  page "$F" | grep -qF '; on round 3 (1/1)'; verdict "round-3 review figure appears when round 3 ran" $?
   grep -v $'\tlanded\t' "$F/delivery/ledger.tsv" > "$T/ledger" && mv "$T/ledger" "$F/delivery/ledger.tsv"
   has 'span=open owner.secs=6660 owner.open=1'; verdict "not landed: the span and the last approval are unfinished, not 0" $?
   (cd "$F" && page .) | grep -qxF '<h1>topic</h1>'; verdict "run from inside the topic as ., the page still bears its name" $?

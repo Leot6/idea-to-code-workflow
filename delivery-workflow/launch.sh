@@ -134,7 +134,7 @@ cmd_launch() {
   if parked && needs_ruling "$(kvf "$P" reason)" && [ ! -e "$D/amend" ] && [ ! -e "$D/redo" ]; then   # handed back or done again: no ruling
     if review_limit "$(kvf "$P" reason)" "$(kvf "$P" step)"; then
       f=$(ruling_for "$(kvf "$P" id)") && [ "$(hdr "$f" accept | sed -n 1p)" = yes ] \
-        || refuse "still parked ($(kvf "$P" reason), last review $MAX_REVIEWS of $MAX_REVIEWS): $(kvf "$P" detail)"$'\n'"answer with: launch.sh rule $TOPIC --accept --text '...', or launch.sh amend $TOPIC --text '...'"
+        || refuse "still parked ($(kvf "$P" reason), last review $MAX_REVIEWS of $MAX_REVIEWS): $(kvf "$P" detail)"$'\n'"answer with: launch.sh rule $TOPIC --accept --text '...', launch.sh amend $TOPIC --text '...', or launch.sh redo $TOPIC --from <slice> --text '...'"
     else
       f=$(ruling_for "$(kvf "$P" id)") || refuse "still parked ($(kvf "$P" reason)): $(kvf "$P" detail)"$'\n'"answer it first: launch.sh rule $TOPIC --text '...'"
     fi
@@ -193,7 +193,7 @@ cmd_rule() {
   [ -z "$accept" ] || { parked && case $(kvf "$P" reason) in review_findings|rebase_findings|land_conflict) ;; *) false ;; esac; } \
     || refuse "--accept accepts what a review park still finds, or a rebase as its session left it: the topic is not parked for that"
   [ -n "$accept" ] || ! parked || ! review_limit "$(kvf "$P" reason)" "$(kvf "$P" step)" \
-    || refuse "review $MAX_REVIEWS of $MAX_REVIEWS still blocks: no further fix; use --accept to accept as is, or amend to change the plan"
+    || refuse "review $MAX_REVIEWS of $MAX_REVIEWS still blocks: no further fix; use --accept to accept as is, amend to change the plan, or redo to do it again"
   if parked; then
     to=$(kvf "$P" id); slice=$(kvf "$P" slice); [ "$slice" != - ] || slice=topic; [ -z "$scope" ] || slice=topic
     [ "$(kvf "$P" step)" != land ] || slice=land
@@ -321,6 +321,7 @@ cmd_land() {
     || refuse "the topic is not waiting for approval: launch.sh status $TOPIC"
   signed
   printf 't=%s\n' "$(date +%s)" > "$D/approved"
+  rm -f "$D/stop"
   supervise; rc=$?
   if [ "$rc" -eq 1 ]; then
     rm -f "$D/approved"

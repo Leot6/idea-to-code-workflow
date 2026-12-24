@@ -57,7 +57,7 @@ headline() {
       row reason "${PARK[reason]:-?} · slice ${PARK[slice]:--} · ${PARK[step]:--}"
       park_detail
       if review_limit "${PARK[reason]:-}" "${PARK[step]:-}"; then
-        row next "$(cmd 62 rule "--accept --text '…'")"; cont "or $(cmd 59 amend "--text '…'")"
+        row next "$(cmd 62 rule "--accept --text '…'")"; cont "or $(cmd 59 amend "--text '…'")"; cont "or $(cmd 59 redo "--from <slice> --text '…'")"
       elif needs_ruling "${PARK[reason]:-}"; then row next "$(cmd 62 rule "--text '…'")"; cont "then $(cmd 57 launch)"
       else case ${PARK[reason]:-} in
         plan_amend) if [ -f "$TOPIC/plan.amend" ]; then row next "planning amends the plan and it converges again"; cont "then $(cmd 57 launch)"
@@ -211,7 +211,7 @@ render() {
   if [ -n "$PARKED" ]; then ST=PARKED; reason=$PARKED
   elif [ -n "${F[landed]}" ]; then ST=LANDED
   elif [ -n "$ALIVE" ]; then ST=RUNNING; [ "$ACTIVE_STATE" != waiting ] || ST=LIMIT_WAIT
-  elif [ -n "${F[awaiting]}" ] && [ ! -f "$D/approved" ]; then ST=AWAITING_APPROVAL
+  elif [ -n "${F[awaiting]}" ] && [ ! -f "$D/approved" ] && [ ! -e "$D/amend" ] && [ ! -e "$D/redo" ]; then ST=AWAITING_APPROVAL
   elif [ "$(kvf "$D/supervisor" stopped)" = crashes ]; then ST=BROKEN
   elif [ -n "$LED" ]; then ST=BETWEEN_STEPS
   else ST=NOT_STARTED; fi

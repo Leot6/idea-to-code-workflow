@@ -636,6 +636,22 @@ run bash "$CONDUCTOR" "$TP"
 is "a ruling entered on operator_stop before slice s1's implementer started is not sent a second time" \
   "$RC $(session_dirs s1 implementer) $(grep -c 'rulings/s1\.1\.md' "$TP/delivery/sessions/s1-implementer-1/input.1.md") $([ -e "$TP/delivery/sessions/s1-implementer-1/input.2.md" ] && echo dup || echo once)" \
   "0 1 1 once"
+topic t27d; printf 'commit: 1 second slice\n\n## What\n\nadd one more\n\n## Why\n\nneed\n\n## Self-check\n\ncase two\n' > "$TP/plan/slices/s2.md"; printf 's2\n' >> "$TP/plan/order"
+reviewer 'turn() { [ "$(basename "$DIR")" != s1-reviewer-1 ] || : > "$DIR/../../stop"; result status=done verdict=conforms; end_turn; }'
+run bash "$CONDUCTOR" "$TP"
+is "a stop arriving during a slice's review parks between slices with no stale slice or step" \
+  "$RC $(kvf "$TP/delivery/park" reason) $(kvf "$TP/delivery/park" slice) $(kvf "$TP/delivery/park" step)" "20 operator_stop - -"
+bash "$LAUNCH" rule "$TP" --text "for next slice" > /dev/null; answered; run bash "$CONDUCTOR" "$TP"
+is "and a ruling on that between-slice park is topic-scoped and reaches the next slice" \
+  "$RC $(ls "$TP/delivery/rulings" | tr '\n' ' ')$(grep -c 'rulings/topic\.1\.md' "$TP/delivery/sessions/s2-implementer-1/input.1.md")" "0 topic.1.md 1"
+topic t27e
+reviewer 'turn() { [ "$(basename "$DIR")" != s1-reviewer-1 ] || : > "$DIR/../../stop"; result status=done verdict=conforms; end_turn; }'
+run bash "$CONDUCTOR" "$TP"
+is "a stop arriving during the last slice's review parks before landing and clears the stop file" \
+  "$RC $(kvf "$TP/delivery/park" reason) $(kvf "$TP/delivery/park" slice) $(kvf "$TP/delivery/park" step) $(kinds | tr ' ' '\n' | grep -c '^await_approval$')$([ -e "$TP/delivery/stop" ] && echo ' left')" \
+  "20 operator_stop - - 0"
+answered; run bash "$CONDUCTOR" "$TP"
+is "resumed, it proceeds to approval" "$RC $(tail -1 "$TP/delivery/ledger.tsv" | cut -f2)" "0 await_approval"
 topic t71; implementer 'turn() { printf "the owner wants it otherwise\n" > "$DIR/../../amend"; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
 run bash "$CONDUCTOR" "$TP"; expect "the owner handing the plan back while a step runs lets that step finish" 20
 is "and hands it back before the next one, in his words" \
@@ -1090,7 +1106,8 @@ for i in $(seq 1 150); do [ "$(cut -f2 "$TP/delivery/ledger.tsv" | grep -cx laun
 until_status AWAITING_APPROVAL 20; is "leaves it waiting for approval" "$(bash "$LAUNCH" status "$TP" | head -1)" "state=AWAITING_APPROVAL"
 run bash "$LAUNCH" status "$TP" --land
 is "what he reads before approving names each commit and the final gates' result" "$(grep -c 'add line 1' <<< "$OUT") $(grep -c 'green' <<< "$OUT")" "1 1"
-run bash "$LAUNCH" land "$TP"; expect "the owner approves the landing" 0
+: > "$TP/delivery/stop"
+run bash "$LAUNCH" land "$TP"; expect "the owner approves the landing (clearing any stale stop)" 0
 until_status LANDED 60; is "the target is fast-forwarded to the topic" "$(git -C "$T/l1-repo" rev-parse main)" "$TIP"
 for i in $(seq 1 150); do cut -f2 "$TP/delivery/ledger.tsv" | grep -qx cleanup && break; sleep 0.2; done   # the clean-up follows the landing
 cut -f2 "$TP/delivery/ledger.tsv" | grep -qx cleanup || no "the landing records its clean-up"
@@ -1250,6 +1267,7 @@ run bash "$LAUNCH" land "$TP"; expect "land refuses a plan changed since the own
 is "and records no approval" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
 mv "$T/l14-context" "$TP/plan/context.md"
 run bash "$LAUNCH" redo "$TP" --from s1 --text "do it again"; expect "a pending redo is recorded" 0
+is "monitor hides AWAITING_APPROVAL while redo is pending" "$(bash "$LAUNCH" status "$TP" | head -1)" "state=BETWEEN_STEPS"
 run bash "$LAUNCH" status "$TP" --land; is "status --land hides a withdrawn approval once redo is pending" "$RC $(grep -c 'not waiting for approval' <<< "$OUT")" "0 1"
 run bash "$LAUNCH" land "$TP"; expect "land refuses while redo is pending" 1
 is "and cannot create a new approval for it" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
@@ -1257,6 +1275,7 @@ NO_CHECKOUT=1 topic l15; signed
 run bash "$LAUNCH" launch "$TP" --in-place; until_status AWAITING_APPROVAL 60
 : > "$TP/delivery/approved"
 run bash "$LAUNCH" amend "$TP" --text "change the plan"; expect "a pending amendment is recorded" 0
+is "monitor hides AWAITING_APPROVAL while amend is pending" "$(bash "$LAUNCH" status "$TP" | head -1)" "state=BETWEEN_STEPS"
 is "which also withdraws the old approval" "$([ -e "$TP/delivery/approved" ] && echo present || echo absent)" absent
 run bash "$LAUNCH" land "$TP"; expect "land refuses while an amendment is pending" 1
 

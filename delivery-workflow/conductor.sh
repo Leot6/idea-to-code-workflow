@@ -99,6 +99,7 @@ take_up() {
        SENT=1 step "$(field "$o" how)" "$(field "$o" role)" "$d" "$in" ${op:+"op=$op"} ;;
   esac
   [ "$(field "$o" role)" != reviewer ] || end_ses "$d"   # a reviewer is sent nothing more: its sealed result is all that is read
+  SLICE=""
 }
 
 # fresh <role> <prompt> <SLOT=value>...: the step in a fresh session, up to
@@ -209,7 +210,7 @@ start_check() {
   bash "$HERE/gate.sh" "$TOPIC" slice "$CO" --pristine > "$D/start-gates.log" 2>&1; rc=$?
   [ "$rc" -ne 1 ] || park gates_red_at_start "the slice gates are red on the commit the topic starts from, before any change: $D/start-gates.log"
   [ "$rc" -eq 0 ] || park start_refused "the slice gates could not run on the commit the topic starts from: $(tail -1 "$D/start-gates.log")"
-  ledger start_check -
+  ledger start_check -; STEP=""
 }
 
 # answered <reason>...: the owner's ruling answered the last park, one of these
@@ -564,7 +565,7 @@ slice() {
   fi
   reviews
   for c in $(git -C "$CO" rev-list --reverse "$BASE..HEAD"); do recorded commit "commit=$c" || ledger commit "$SLICE" "commit=$c" "$(git -C "$CO" log -1 --format=%s "$c")"; done
-  publish; ledger slice_done "$SLICE"
+  publish; ledger slice_done "$SLICE"; SLICE=""; STEP=""
 }
 # publish: the item's implementer ends, and its notes join delivery/notes.md once, whole or not at all
 publish() { end_ses "$IMPL"; [ ! -s "$IMPL/notes.md" ] || grep -qxF "## $ITEM, $(basename "$IMPL")" "$D/notes.md" 2> /dev/null \
@@ -656,7 +657,7 @@ final() {
 mend() {
   withdraw; SLICE=land; ITEM="the final gates' repair"; STEP=final; kind final; BASE=$(cut -f4 <<< "${F[mend]}"); LOG=$(field "${F[mend]}" log)
   SPEC="the final gate red on \`$BASE\`, its log \`$LOG\`"; begin; [ "$(git -C "$CO" rev-parse HEAD)" = "$BASE" ] || reviews
-  publish; ledger final_gate - result=repaired
+  publish; ledger final_gate - result=repaired; SLICE=""; STEP=""
 }
 
 # request_approval [field...]: bind the owner's report to the exact range that
@@ -685,6 +686,7 @@ landing() {
   # put to the owner already, for the branch as it is, with no later slice, adoption or conflict: he decides
   [ -n "${F[rebase]}" ] || [ "${F[approval]}" != "current $(git -C "$CO" rev-parse HEAD)" ] || return 0
   onto; align; SLICE=""; final_green || final
+  stop_requested
   # taken up again: a clean rebase keeps his approval; asked anew, for a conflict met since or a plan changed since, he
   # is asked with the earlier approval withdrawn, so it cannot land what he did not approve
   fold_load; [ "${F[approval]%% *}" != current ] || [ ! -f "$D/approved" ] || return 0
@@ -768,7 +770,9 @@ while IFS= read -r id || [ -n "$id" ]; do
   stop_requested
   slice "$id"
 done < "$TOPIC/plan/order"
+stop_requested
 fold_load; [ -z "${F[mend]}" ] || mend             # a red final gate's repair, before the landing goes on
+stop_requested
 landing
 [ ! -f "$D/approved" ] || land
 exit 0

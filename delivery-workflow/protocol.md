@@ -15,7 +15,7 @@ in `<topic>/delivery/`; the files it shares with planning are
 |---|---|
 | `launch [--adopt] [--in-place]` | checks, makes the topic checkout the first time, and starts the supervisor, which runs the conductor; returns at once. A park is answered here: one whose reason needs the owner (the table below) resumes only with his ruling on that park. `--adopt` moves the topic's checkout of the workflow to the version of the checkout `launch.sh` runs from, as `contract/PLAN.md` allows; `--in-place` runs the workflow where it is, for its self-check |
 | `stop` | the conductor parks before its next step; a session at work finishes its step, and the next launch takes it up. On a parked topic it ends the repeated notices |
-| `rule [--topic] [--accept] [--pilot] --text <words> \| --file <file>` | the owner's ruling on the current park; a second ruling on the same park, before the launch, replaces the first; `--topic` makes it bind every slice from here on; `--accept`, on a second review that still blocks, accepts what it finds, and on `land_conflict` ends the rebase as its session left it; `--pilot` marks a ruling the pilot made itself. While the topic waits for approval it refuses the approval: the conductor hands the plan back with the ruling as what must change |
+| `rule [--topic] [--accept] [--pilot] --text <words> \| --file <file>` | the owner's ruling on the current park; a second ruling on the same park, before the launch, replaces the first; `--topic` makes it bind every slice from here on; `--accept` accepts what a review park still finds (required after the third review, which allows no further fix) or ends a `land_conflict` rebase as its session left it; `--pilot` marks a ruling the pilot made itself. While the topic waits for approval it refuses the approval and hands the plan back with the ruling |
 | `amend --text <words> \| --file <file>` | the owner hands the plan back, in his words: a running topic at its next step, the step that runs finishing first; a topic that is not running at the next `launch`, which needs no ruling then for the park it was in. Any earlier approval is withdrawn |
 | `redo --from <slice> --text <words> \| --file <file>` | the owner has the slices from that one on done again; refused while the topic runs. The next launch, before anything else, sets the topic branch back to where the slice before it ended, keeps what it held, until the topic lands, under a ref that `notes.md` names with his words, removes those slices' and any final-gate repair's sections from `notes.md`, renames their progress files with the ref's last part, ends their sessions, and does those slices again under the plan as it is: what was recorded for them (slice rulings, review notes, accepted findings, unreviewed fixes, landing records) counts no more, while topic-wide rulings stay, and no ruling given before answers their parks. Any earlier approval is withdrawn |
 | `ack` | someone is on it: the next repeated notice is held |
@@ -75,24 +75,24 @@ commit, which must be green before any change.
    the checkout clean. What fails goes back to the implementer's session
    (`prompts/repair.md`), twice at most. Fewer commits than the slice lists:
    the implementer is asked once (`prompts/count.md`).
-3. A reviewer, a fresh session, reviews the slice (`prompts/review.md`), with
-   its active rulings and prior/redo notes (`delivery/notes.md`).
-   Blocking findings go back to the implementer (`prompts/fix.md`); a second
-   fresh reviewer judges the fix (`prompts/rereview.md`); still blocking, the
-   topic parks, and the owner accepts what is left or says what to do: the
-   implementer then fixes as he says (`prompts/fix.md` with `ruling.md`)
-   and a fresh reviewer judges again. Findings of class `rule` alone go back
-   once to fix the rule breach and are not reviewed again; `note` findings
-   stay in the review and appear in the landing report without starting a fix.
+3. Up to three fresh reviews (`prompts/review.md`, then `prompts/rereview.md`):
+   round 1 checks the whole slice; blocking findings go back to the implementer
+   (`prompts/fix.md`); round 2 checks only whether they were dealt with and
+   nothing else broke. Still blocking, the topic parks: the owner accepts
+   (`rule --accept`), amends the plan, or rules one last fix (`prompts/fix.md`
+   with `ruling.md`), judged by round 3 on the points the ruling named and any
+   regression. Still blocking after round 3, `rule` accepts only `--accept`
+   (else `amend` or `redo`). `rule`-only findings go back once unreviewed;
+   `note` findings stay in the landing report without starting a fix.
 4. The slice is done: its commits are recorded, the implementer's session
    ends, its notes join `delivery/notes.md`. A reviewer's session ends as
    soon as its verdict is recorded.
 
-The implementer's session is kept through its slice: repairs, fixes and a
-ruling go to it. When it is gone, a fresh one inherits its notes, gets the
+The implementer's session is kept through its slice: repairs, fixes and
+rulings (including a ruling entered during `operator_stop`, before the next
+review) go to it. When it is gone, a fresh one inherits its notes, gets the
 slice's prompt with that message after it, and goes on from the commits already
-made and from `delivery/progress/<slice>.md`, the progress each session of the
-slice keeps.
+made and `delivery/progress/<slice>.md`.
 
 **The landing.** The topic is aligned with the target: the target, or its
 upstream when that is ahead (read with a 30-second `fetch`; diverged, the
@@ -102,10 +102,11 @@ and done as a slice is, with prompts of its own and the landing's active
 rulings: a session rebases, keeping
 every commit, subject and order (`prompts/rebase.md`); a reviewer reads
 `git range-diff` of what the resolution changed (`prompts/rebase-review.md`);
-a fix is folded into the commit it changes (`prompts/rebase-fix.md`); the
-second reviewer reads what the fix changed (`prompts/rebase-rereview.md`).
+a fix is folded into the commit it changes (`prompts/rebase-fix.md`); rounds 2
+and 3 read what changed (`prompts/rebase-rereview.md`).
 Its question, or a rebase that lost a commit, a subject or their order, parks
-`land_conflict`; a second review that still blocks parks `rebase_findings`.
+`land_conflict`; a round-2 or round-3 review that still blocks parks
+`rebase_findings` (at most three reviews, as for a slice).
 After a rebase, anchors the target changed are listed for the owner.
 The final gates run on the last commit; red, they are repaired once in commits
 checked and reviewed as a slice's are (`prompts/final.md`), and red again hands
@@ -178,26 +179,18 @@ final gate passed there is a trial and the conductor runs it again.
 
 ## Reviews
 
-A review classes each finding `blocking`, `rule` or `note`, the first that
-fits (`prompts/findings-form.md`): an owner ruling comes first, then any
-bounded blocking rule the plan states within its scope (never excusing
-crashes, corrupted state, refusing sound supported-use inputs, explicit
-security/permission/isolation/data-integrity/recovery requirements, `rule`
-findings, or invalid tests), then the default classes. Blocking: behaviour,
-correctness, conformance to the plan, a missing test where existing tests and
-gates still pass on a broken implementation for an assigned slice requirement,
-a behavioural blocking defect fixed in the review, or a removed/vacuous test,
-or a duplicate of something the repository has, grounded in supported use (a
-named command, caller, file or plan clause) or declared security, permission,
-isolation, data-integrity or recovery requirements within the trust and
-ownership boundaries of `prompts/findings-form.md`. Rule: a written rule of
-the project's rules file, quoted, or a text the change left stating as current
-a rule, a value or a name it replaced or removed. Note: anything else. The
-verdict follows the findings: `findings` when one blocks, else `conforms`;
-`plan_amend` when the plan must change. A finding whose result line and file
-disagree, or that has only one of the two, counts as blocking. A reviewer runs
-in the topic checkout with no OS write sandbox: read-only review is enforced
-by its prompt and by the conductor's before/after git check
+A review classes each finding `blocking`, `rule` or `note`
+(`prompts/findings-form.md`): an owner ruling comes first, then any bound the
+plan sets on what blocks. Blocking: wrong result in ordinary use, a lost or
+damaged record or a broken security, permission, isolation or recovery
+requirement, or a deliverable or named self-check outcome the signed plan
+states for this work not done.
+Rule: a written rule of the rules file, or a text the change left untrue.
+Note: everything else, including rare combinations and extra tests on working
+code. The verdict follows the findings: `findings` when one blocks, else
+`conforms`; `plan_amend` when the plan must change. A finding whose line and
+file disagree, or that has only one of the two, counts as blocking. Read-only
+review is enforced by the prompt and the conductor's before/after git check
 (`reviewer_changed_code`), not by OS permissions.
 
 ## Parks
@@ -209,14 +202,14 @@ repeats the notice while nobody answers.
 | reason | what happened | what the owner does |
 |---|---|---|
 | `blocked` | the implementer needs a decision: its `question.md` | `rule`, then `launch`; the same session goes on with the ruling |
-| `review_findings`, `rebase_findings` | a second review of a slice, of the final gates' repair or of the landing's rebase, still finds blocking problems | `rule --accept`: it is done as it is, and the landing report lists what was accepted; or `rule` with what to do: the implementer fixes as it says, or hands the plan back for a redesign, and a fresh reviewer judges again; for the rebase, also: rebase yourself and `rule` to adopt it; then `launch` |
+| `review_findings`, `rebase_findings` | round 2 or 3 of a slice, final-gate repair or landing rebase still blocks | `rule --accept` to accept as is, `amend` to change the plan, or (on round 2 only) `rule` for one last fix judged by round 3; for a rebase, you may also rebase yourself and `rule` (`--accept` on round 3) to adopt it; then `launch` |
 | `plan_amend` | the plan must change: `plan.amend` says why (`cause` implementer, reviewer, anchor, final_gate when it is red again after its repair, or owner when he handed it back or refused the approval) | planning amends and converges the plan; then `launch`. A final gate red for a cause outside the topic: put it right, `rule`, `launch`; the plan is not handed back and the landing starts again from aligning |
 | `checks_failed` | the implementer's work still fails its checks after two repairs | read the logs and put the cause right; `launch` again |
 | `gates_red_at_start`, `start_refused` | the start checks fail before any change | fix the cause outside the topic; `launch` |
 | `prepare_failed` | the prepare command, or recording what it left, fails at start, while checking a slice commit, or at final gates | read the named prepare.log; fix the cause outside the topic; `launch` |
 | `sessions_failed` | three fresh sessions in a row failed, or the kept implementer failed a follow-up step | read the saved screen and pane log; `launch` |
 | `overloaded`, `operator`, `limit_unknown` | the runner handed a step back; its session is kept | wait, or finish what you were typing; `launch` (on a second hand-back of the same step for the same cause other than `operator`, `runner/run.sh stop <session>` before `launch` retries it in a fresh session) |
-| `operator_stop` | `launch.sh stop` | `launch` |
+| `operator_stop` | `launch.sh stop` | `launch` (a ruling entered while parked goes to the kept implementer before review) |
 | `branch_moved` | the topic branch is not where the ledger left it | put it back or leave it to be adopted, and `rule` which; `launch` |
 | `adopt_mismatch`, `gates_red_after_adopt` | the branch cannot be adopted as it is | put it in order; `launch` |
 | `workflow_changed` | the workflow's checkout moved or changed | `launch --adopt` |

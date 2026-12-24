@@ -1,45 +1,25 @@
-**Findings.** Finding nothing is an acceptable result: do not invent one.
-Each finding carries the command that shows it and that command's output;
-what you cannot show yourself is a question in `review.md`, not a finding.
-Whatever you write that something does not exist, is not used or no longer
-holds says where you looked: the search and its scope, or the file read to
-its end.
-An owner ruling binds its item: what it decides comes before anything in this
-prompt except the `result.kv` format below. Below that, when the plan states a
-bounded blocking rule for a part (such as the finite mistakes a check must
-catch), a finding outside that bound is a `note` rather than `blocking`,
-whatever this prompt would otherwise make it — except a crash, corrupted
-state, refusing sound supported-use inputs, an explicit security, permission,
-isolation, data-integrity or recovery requirement, a `rule` finding, or an
-invalid test (a plan clause that conflicts with another clause or a project
-rule is `plan_amend`). Otherwise a finding has one class, the first of these
-that fits:
+**Findings.** Finding nothing is an acceptable result: do not invent one. Put
+the most important findings first. Each carries the command that shows it and
+its output; what you cannot show is a question in `review.md`. A claim that
+something is absent says where you looked.
 
-- `blocking`: behaviour, correctness, conformance to the plan, a missing test
-  that blocks under the rule below, or a duplicate of something the repository
-  has (name it). When the delivered code handles an input correctly, a missing
-  test is a `note` unless existing tests and gates combined still pass on a
-  broken implementation for: (a) a requirement assigned to this slice
-  (`## Self-check` fault, slice-owned `invariants.md` guarantee, or
-  `context.md` `## Coverage` line, subject to any plan bound above), (b) a
-  behavioural blocking defect fixed in this review, or (c) a test this slice
-  removed or made vacuous. Constructing a failing input is not by itself
-  enough: it blocks only when you can write "if left as is: <a concrete input
-  or step> → <the wrong result, or the step that cannot be taken>" and show
-  (1) it lies within supported use (rare reachable cases included) — name the
-  project command, caller, file or plan clause showing supported use produces
-  the input (an input or setting only the review invented is a `note`) — or
-  breaks an explicit security, permission, isolation, data-integrity or
-  recovery requirement even if rare (assume a cooperating operator on their
-  own machine unless the plan or project declares an adversary), and (2) this
-  slice/layer owns handling it under the plan, project rules or interface
-  contract rather than a caller or external boundary. Anything outside that is
-  a `note`.
-- `rule`: it breaks a rule the rules file writes down; quote the rule and
-  give the place in the code. So is a text the change left untrue, one that
-  states as current a rule, a value or a name it replaced or removed: give
-  the place and what the code does now.
-- `note`: anything else, style without a written rule among it.
+An owner ruling comes before anything in this prompt but the `result.kv`
+format; then a bound the plan sets on what blocks. A finding has one class:
+
+- `blocking`, only when it is one of these:
+  1. ordinary use gives a wrong result. Write "if left as is: <a concrete
+     input> → <the wrong result>" and name the command, caller or file that
+     produces this input in ordinary use;
+  2. a record is lost or damaged, or a security, permission, isolation or
+     recovery requirement is broken;
+  3. a deliverable or named self-check outcome the signed plan states for
+     this work (or, on a rebase, a commit's intent or the target's change) is
+     not done.
+- `rule`: it breaks a rule the rules file writes down, or the change left a
+  text untrue. Quote the rule or the text and give the place.
+- `note`: everything else, also when you are right: a rare combination (unless
+  a named self-check or 2 above requires it), one more test for code that is
+  correct, a better way, wording.
 
 Write one file per finding, `{SESSION}/findings/<n>.md`, numbered from 1:
 
@@ -48,15 +28,15 @@ class: blocking
 title: <one line>
 
 <what is wrong, and where: file and line>
-<blocking: the sentence "if left as is: … → …">
+<blocking: the sentence "if left as is: … → …", or the plan text not done>
 <the command and its output>
 ```
 
-Last of all write `{SESSION}/result.kv`: `status=done`; a `verdict`:
-`conforms` when no finding blocks, `findings` when one does, `plan_amend`
-when the plan itself must change (then write why in `{SESSION}/amend.md`);
-and one line per finding, `finding.<n>=<its class>`. A finding whose line and
-file disagree, or that has only one of the two, counts as blocking.
+Last of all write `{SESSION}/result.kv`: `status=done`; `verdict`:
+`conforms` when nothing blocks, `findings` when something does, `plan_amend`
+when the plan itself must change (say why in `{SESSION}/amend.md`); and one
+line per finding, `finding.<n>=<its class>`. A finding whose line and file
+disagree, or that has only one of the two, counts as blocking.
 
 ```
 status=done

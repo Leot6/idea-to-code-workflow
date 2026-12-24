@@ -66,18 +66,17 @@ owner's.
 
 1. The answer is forced by a file you opened (the plan, the code, a log), and
    you can cite where.
-2. It decides nothing of the design and does not change what the topic
-   delivers.
+2. It decides nothing of the design, asks for nothing the signed plan does not
+   state, and does not change what the topic delivers.
 3. If it is wrong, a step that has not run yet catches it: the slice's
    review, the final gates.
 
 Then `rule --pilot --text "<the ruling and where it comes from>"`, `launch`,
 and tell the owner at once: the ruling, what you opened, the strongest
-argument against it, and that one word from the owner overrides it. The
-landing report lists your rulings as yours. When any of the three does not
-hold, the question is the owner's. A second `review_findings` park on one
-slice (or `rebase_findings` on the landing) is the owner's, whatever the
-three say.
+argument against it, and that one word from the owner overrides it. When any
+of the three does not hold, the question is the owner's. After a third review
+still blocks (`review.3`), only `rule --accept`, `amend` or `redo` may answer —
+always the owner's.
 
 ## Bringing a question to the owner
 
@@ -85,15 +84,12 @@ Write it so the owner can rule from it alone, in plain words: the question in
 a sentence; one short case with its numbers, traced through each option to
 its result and its cost; why it needs the owner; your recommendation and the
 strongest argument against it; what you verified and what you only inferred.
-On `review_findings` (or a patching spiral), check whether consecutive fixes
-are adding layers instead of solving the root cause, and trace the owner's
-levers — `rule` to simplify within the signed plan, `rule --accept`,
-`redo --from <slice>`, or `amend` when simplifying changes the plan — not
-just patching again.
+On `review_findings` or `rebase_findings`, trace the owner's real choices —
+`rule --accept`, `amend`, `redo`, or (on round 2 only) `rule` for one last
+targeted fix or simplification.
 Relay the answer word for word: `rule --text "<the owner's words>"`, with
-`--topic` when the owner means every slice from here on, and `--accept` only
-when he accepts what a second review still finds (`review_findings`,
-`rebase_findings`) or a rebase as its session left it (`land_conflict`).
+`--topic` for every slice from here on, and `--accept` only on the owner's
+word (`review_findings`, `rebase_findings`, `land_conflict`).
 Then `launch`. A ruling
 that refuses a waiting approval goes on by itself. When the owner wants the
 plan changed: `amend --text "<the owner's words>"`, and `launch` when the

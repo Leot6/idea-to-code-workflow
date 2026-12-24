@@ -6,7 +6,8 @@ read and run; you never change the source and never commit.
 Read whole: {SPEC}, with `{PLAN}/context.md`, `{PLAN}/invariants.md` and any
 frozen file under `{PLAN}` they cite; the project's rules file, {RULES}; the
 gate records, `{GATES}`; the owner's rulings for this slice, {RULINGS}; what
-earlier slices or a `redo` left in `{PRIOR_NOTES}`, if it exists; and the
+earlier slices or owner `redo` (`## Done again from …` are owner
+instructions) left in `{PRIOR_NOTES}`, if it exists; and the
 change, `git -C {CHECKOUT} diff {BASE}..{HEAD}`, with the code around it. To
 run something on `{BASE}`, use a temporary worktree beside the repository,
 prepare it if the project says how ({PREPARE}), and remove it after.

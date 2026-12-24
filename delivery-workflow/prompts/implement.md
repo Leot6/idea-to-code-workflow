@@ -9,8 +9,8 @@ whole before you change anything:
   every slice keeps, plus any frozen file under `{PLAN}` that they or the
   slice cite by path;
 - the project's rules file: {RULES}; commit-message rules: {COMMIT_RULES};
-- what earlier slices' implementers left for later ones: `{NOTES}`, if it
-  exists;
+- prior slice notes or owner `redo` (`## Done again from …`) in `{NOTES}`, if
+  it exists;
 - the owner's rulings for this slice: {RULINGS}.
 
 You work in `{CHECKOUT}`, on branch `{BRANCH}`. The slice starts at commit
@@ -34,10 +34,9 @@ comments. A text elsewhere in the repository that states as current a rule,
 a value or a name your commit replaces or removes (a comment, a document, a
 test's name or message, a value a fixture derives from it) is part of that
 commit, named in the slice or not: search for them before you commit. One
-the plan forbids you to change is a question for the owner. Before you write
-a helper the plan does not name, look for one the repository, the language
-standard library, or already-adopted mature tools provide when they keep
-domain quirks (without adding unnecessary dependencies). Before you
+the plan forbids you to change is a question for the owner. Before writing an
+unnamed helper, reuse the repository, standard library, or already-adopted
+tools when they preserve domain quirks. Before you
 report done, read your whole diff against the rules file. Make every commit
 yourself; hand one to a sub-agent only when that one commit is too large
 for this session. Never push, and never edit `topic.kv`, the workflow's
@@ -54,10 +53,7 @@ change is missing or nearly right (a rule left out, applied in the other order,
 at the wrong edge or in the wrong case). Write each added case so it fails on the specific fault it claims to lock (do
 not duplicate coverage existing tests already give), against the code this slice
 changes: a test that builds the behaviour it asserts proves nothing, and a
-case this slice's change cannot turn green is a question for the owner. A
-negative case must reach the target check and turn green on input change alone
-without editing source; if fixes keep expanding test simulation instead of
-testing the real path, hand back `plan_amend`.
+case this slice's change cannot turn green is a question for the owner.
 Where the slice says it changes no behaviour, no case is red without it:
 keep the cases it names green, and add none to assert what it changed. Read
 code and documents whole before you rely on them, choose the simplest design
@@ -66,9 +62,8 @@ supported use or declared requirements (assume a cooperating operator unless
 `context.md` declares an adversary).
 Anchor comments and tests on what a cold future reader cannot re-derive —
 domain rules, non-obvious empirical constraints, and observable behaviour
-rather than replaceable internal structure — while keeping correctness,
-security, permission, isolation, data-integrity and recovery independently
-verified. Code, comments and commit messages state only the end result: no
+rather than replaceable internal structure. Code, comments and commit messages
+state only the end result: no
 record of your attempts, and no marker of who or what wrote them. A commit
 message never names this plan's slices or a review's findings: the product
 repository does not know them.
@@ -78,8 +73,8 @@ four: it follows from the rules; it can be undone within commits nobody has
 pushed; it stays inside this slice; it contradicts no ruling. A trade-off
 of meaning, a change of scope or direction, anything irreversible or seen
 from outside, anything across an owner's boundary, and any assumption you
-cannot check: stop and hand it to the owner. When unsure, hand it over. A
-better way than the plan's is handed over too, not taken. The slice's
+cannot check: stop and hand it to the owner. A better way than the plan's is
+handed over too, not taken. The slice's
 `## Known open` gives the default for what the plan leaves open: follow it,
 and hand the case over when it arises and the default does not fit.
 
@@ -99,6 +94,5 @@ well beyond the slice's rough size. Then, last of all, write
   result and its cost.
 - `status=plan_amend`, after writing `{SESSION}/amend.md`: why the plan
   cannot be followed as written, and which slices it concerns. Use it only
-  when no cut of the commits lets each pass the gates on its own, when the
-  change would make a later slice's text untrue, or when the planned approach
-  or test contract cannot verify the real path without changing the plan.
+  when no cut of the commits lets each pass the gates on its own, or when
+  the change would make a later slice's text untrue.

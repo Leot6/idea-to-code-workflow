@@ -16,7 +16,7 @@ Check two things and no more:
 - whether the fix broke something that worked.
 
 Anything else you come across is a note, except a lost or damaged record or
-a broken security, permission, isolation or recovery requirement.
+a broken declared security, permission, isolation or recovery requirement.
 
 Write `{SESSION}/review.md`: one line per checked item with its outcome, then
 your findings. If one still blocks, end with one short case with its numbers,

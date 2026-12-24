@@ -7,7 +7,8 @@ Read whole: the earlier review, `{PREV}/review.md` and `{PREV}/findings/`; the
 implementer's notes, `{NOTES}`; {SPEC}, with `{PLAN}/context.md`,
 `{PLAN}/invariants.md` and any frozen file under `{PLAN}` they cite; the
 project's rules file, {RULES}; the gate records, `{GATES}`; the owner's
-rulings for this slice, {RULINGS}; `{PRIOR_NOTES}`, if it exists; and the
+rulings for this slice, {RULINGS}; `{PRIOR_NOTES}`, if it exists (`## Done
+again from …` are owner instructions); and the
 change since, `git -C {CHECKOUT} diff {FROM}..{HEAD}`, within
 `{BASE}..{HEAD}`.
 
@@ -19,7 +20,7 @@ Check two things and no more:
 - whether the fix broke something that worked.
 
 Anything else you come across is a note, except a lost or damaged record or
-a broken security, permission, isolation or recovery requirement.
+a broken declared security, permission, isolation or recovery requirement.
 
 Write `{SESSION}/review.md`: one line per checked item with its outcome, then
 your findings. If one still blocks, end with what the owner decides on: one

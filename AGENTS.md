@@ -168,13 +168,13 @@ must never cite in `.privacy-repos`, both gitignored at this root.
   referenced by finalized docs** — by path or by codename.
 - A stage's documents point at files, never at a topic's records, and carry
   no dates.
-- Before you propose a check, a mechanism or a safeguard, read
-  `LESSONS.md`. A mechanism is added only for a harm it names and a need
-  that was shown.
-- Staying within a line cap by packing several statements into one line, or
-  by moving content to a directory where it does not belong, does not count.
-  First cut redundancy elsewhere under the same cap. When none is left, ask
-  the owner for more lines.
+- Before proposing a check, rule or safeguard, read `LESSONS.md`. Never encode
+  an issue seen in only one topic into the workflow; add a rule to prompts or
+  protocols only by deleting or merging an existing one first (ask the owner
+  before growing total rules).
+- Staying within a line cap by packing statements onto one line or moving
+  content to the wrong directory does not count: cut redundancy under the same
+  cap first, and ask the owner only when none is left.
 - Reading docs is not enforcement: the gates and hooks are. When this file
   and a gate disagree, the gate is right — then fix this file.
 - A gitignored `.next_session_handoff.md` at this root, when present, is

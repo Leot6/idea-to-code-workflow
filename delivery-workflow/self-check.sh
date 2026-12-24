@@ -620,6 +620,22 @@ run bash "$CONDUCTOR" "$TP"; expect "a stop asked for while a step runs lets tha
 is "and parks the topic before the next one" "$(kvf "$TP/delivery/park" reason) $(ls "$TP/delivery/sessions" | grep -c reviewer)" "operator_stop 0"
 answered; run bash "$CONDUCTOR" "$TP"; expect "launched again, it goes on from there" 0
 is "with the implementer's step kept" "$(session_dirs s1 implementer)" "1"
+topic t27b
+implementer 'turn() { if [ "$1" = 1 ]; then : > "$DIR/../../stop"; printf "x\n" >> a.txt; git commit -q -am "initial"; else printf "ruled\n" >> a.txt; git commit -q -am "apply ruling"; fi; result status=done; end_turn; }'
+reviewer 'turn() { grep -qx ruled a.txt && result status=done verdict=conforms || { mkdir -p "$DIR/findings"; printf "class: blocking\ntitle: t\n\nbody\n" > "$DIR/findings/1.md"; result status=done verdict=findings finding.1=blocking; }; end_turn; }'
+run bash "$CONDUCTOR" "$TP"; bash "$LAUNCH" rule "$TP" --text "add ruled line" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"
+is "a ruling entered on operator_stop goes to the kept implementer before review runs" \
+  "$RC $(session_dirs s1 implementer) $(reviews)$(grep -c 'rulings/s1\.1\.md' "$TP/delivery/sessions/s1-implementer-1/input.2.md") $(awk -F'\t' '$2 == "session" && /\toutcome=running$/ { for (i = 6; i <= NF; i++) if ($i ~ /^input=/) printf "%s ", substr($i, 7) }' "$TP/delivery/ledger.tsv")" \
+  "0 1 conforms 1 implement ruled review "
+topic t27c; H27=$(git -C "$CO" rev-parse HEAD)
+printf '1\tlaunch\t-\t%s\th\n2\tstart_check\t-\t%s\th\n3\tpark\ts1\t%s\th\treason=operator_stop\tstep=implement\tstop\n' "$H27" "$H27" "$H27" > "$TP/delivery/ledger.tsv"
+printf 'reason=operator_stop\nslice=s1\nstep=implement\nt=3\nid=3.1\nnotified=1\nresolved=0\ndetail=stop\n' > "$TP/delivery/park"
+bash "$LAUNCH" rule "$TP" --text "start with this" > /dev/null; answered
+run bash "$CONDUCTOR" "$TP"
+is "a ruling entered on operator_stop before slice s1's implementer started is not sent a second time" \
+  "$RC $(session_dirs s1 implementer) $(grep -c 'rulings/s1\.1\.md' "$TP/delivery/sessions/s1-implementer-1/input.1.md") $([ -e "$TP/delivery/sessions/s1-implementer-1/input.2.md" ] && echo dup || echo once)" \
+  "0 1 1 once"
 topic t71; implementer 'turn() { printf "the owner wants it otherwise\n" > "$DIR/../../amend"; printf "x\n" >> a.txt; git commit -q -am "add a line"; result status=done; end_turn; }'
 run bash "$CONDUCTOR" "$TP"; expect "the owner handing the plan back while a step runs lets that step finish" 20
 is "and hands it back before the next one, in his words" \

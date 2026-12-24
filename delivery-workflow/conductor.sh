@@ -505,7 +505,8 @@ begin() {
     [ -e "$IMPL.amended.${F[cuts]}" ] || render amended "$IMPL" SLICE="$SLICE" PLAN="$TOPIC/plan" BASE="$BASE" WHY="${F[amended]#* }" > "$IMPL.amended.${F[cuts]}" || exit 30
     keyed "amended:${F[cuts]}" implementer "$IMPL.amended.${F[cuts]}"; IMPL=$SES
   fi
-  if r=$(ruled "$ASK") && fold_load && [ -z "${F[op.ruled:$(basename "$r")]:-}" ]; then   # not yet the session's
+  fold_load
+  if { r=$(ruled "$ASK") || { r=$(ruled operator_stop) && [ "${F[kept]}" = "$(basename "$IMPL")" ]; }; } && [ -z "${F[op.ruled:$(basename "$r")]:-}" ]; then   # not yet the session's
     stop_requested
     [ -e "$IMPL.ruled.$(basename "$r")" ] || render ruled "$IMPL" SLICE="$SLICE" RULING="$r" > "$IMPL.ruled.$(basename "$r")" || exit 30
     keyed "ruled:$(basename "$r")" implementer "$IMPL.ruled.$(basename "$r")"; IMPL=$SES

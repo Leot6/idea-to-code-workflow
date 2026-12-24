@@ -130,11 +130,12 @@ fold_ledger() {
           if (r > launch && f("how") == "continue" && f("input") == "repair") rep++ }
         if (r <= gen) continue
         if ($2 == "review" && $3 == item) rv[f("round")] = f("dir") " " f("head") " " f("verdict")
+        if ($2 == "unpark" && $3 == item && f("reason") == "operator_stop") ou = r
         if ($5 != plan) continue
         if ($2 == "await_approval") { a = r; ah = $4 }
         if ($2 == "slice_done" || $2 == "adopt" || f("result") == "repaired") dn = r
         if ($2 == "session" && $3 == "land" && f("input") == "rebase" && f("outcome") == "running") c = r
-        if (($3 == "land" && $2 == "rebase_begin") || r == mr) { ro = r != mr; rb = $0; split("", op); split("", first); split("", rv); im = "" }   # a rebase, or the repair of a red final gate: the steps of the landing begin again
+        if (($3 == "land" && $2 == "rebase_begin") || r == mr) { ro = r != mr; rb = $0; split("", op); split("", first); split("", rv); im = ""; ou = 0 }   # a rebase, or the repair of a red final gate: the steps of the landing begin again
         if (ro && ($2 == "adopt" || ($3 == "land" && $2 ~ /^(rebase_begin|session|review|fix|accepted)$/))) ot = $4   # where its own acts left the branch
         if ($3 == "land" && $2 == "rebase_end") ro = 0 }
       if (last == "") last = any; split(last, l, "\t"); split(im, m, " ")
@@ -143,6 +144,7 @@ fold_ledger() {
       print "rebase=" (ro ? rb : ""); print "mend=" (mr > gen ? row[mr] : ""); print "approval=" (c > a ? "stale" : (a > dn ? "current " ah : ""))
       print "open=" (opened(lx) ? beg[ld] : ""); print "impl=" im; print "repairs=" rep + 0
       print "amended=" (m[1] != "" && at[m[1]] < gen ? m[1] " " why : "")
+      print "kept=" (m[1] != "" && at[m[1]] < ou ? m[1] : "")
       for (p in op) print "op." p "=" op[p]; for (k in rv) print "review." k "=" rv[k] }'
 }
 fold_load() { local l; declare -gA F=(); while IFS= read -r l; do F[${l%%=*}]=${l#*=}; done < <(fold_ledger); }   # its answers, in F

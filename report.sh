@@ -142,7 +142,7 @@ PERL
 }
 
 self_test() {
-  local F B=1794996000 w a fails=0 passed=0
+  local F B=1794996000 w a p fails=0 passed=0
   T=$(mktemp -d "${TMPDIR:-/tmp}/report.XXXXXX") || return 2
   trap 'rm -rf "$T"' EXIT
   at() { echo $((B + $1 * 60)); }   # minutes into the topic
@@ -216,7 +216,7 @@ g 80 1 20
 g 334 0 150
 EOF
   numbers() { page "$F" | sed -n '/id="numbers"/,/<\/script>/p' | sed '1d;$d'; }
-  has() { local x; for x in $1; do numbers | grep -qxF "$x" || { echo "       wanted $x, got $(numbers | grep "^${x%%=*}=")"; return 1; }; done; }   # every one of these
+  has() { local x out; out=$(numbers) || return 1; for x in $1; do grep -qxF "$x" <<< "$out" || { echo "       wanted $x, got $(grep "^${x%%=*}=" <<< "$out")"; return 1; }; done; }   # every one of these
   verdict() { if [ "$2" -eq 0 ]; then echo "  ok   $1"; passed=$((passed + 1)); else echo "  FAIL $1"; fails=$((fails + 1)); fi; }
   tr ' ' '\n' <<< "span=24060 planning.wall=4800 planning.sessions=6 planning.secs=6600 planning.open=1 first.sessions=3 first.briefs=1
     amendments=2 amend.1.sessions=2 amend.1.briefs=1 amend.1.park=2400 amend.2.sessions=1 amend.2.briefs=1 amend.2.park=3000
@@ -224,10 +224,10 @@ EOF
     reviews.first=3 reviews.first.blocking=2 reviews.second=2 reviews.second.pass=1 reviews.third=1 reviews.third.pass=1 gates.runs=2 gates.secs=170 gates.red=1
     parks=5 parks.secs=7200 parks.open=0 parks.plan=2 parks.plan.secs=5400 owner.parks=1 owner.approvals=3 owner.secs=7260 owner.open=0" | grep . > "$T/want"
   numbers | diff "$T/want" - | sed 's/^/       /'; verdict "a landed topic: every number as worked out by hand" "${PIPESTATUS[1]}"
-  page "$F" | grep -qF '; on round 3 (1/1)'; verdict "round-3 review figure appears when round 3 ran" $?
+  p=$(page "$F") && grep -qF '; on round 3 (1/1)' <<< "$p"; verdict "round-3 review figure appears when round 3 ran" $?
   grep -v $'\tlanded\t' "$F/delivery/ledger.tsv" > "$T/ledger" && mv "$T/ledger" "$F/delivery/ledger.tsv"
   has 'span=open owner.secs=6660 owner.open=1'; verdict "not landed: the span and the last approval are unfinished, not 0" $?
-  (cd "$F" && page .) | grep -qxF '<h1>topic</h1>'; verdict "run from inside the topic as ., the page still bears its name" $?
+  p=$(cd "$F" && page .) && grep -qxF '<h1>topic</h1>' <<< "$p"; verdict "run from inside the topic as ., the page still bears its name" $?
   topic cut 'S1 S2' <<'EOF'
 10 launch -
 s 11 20 S9 S9-implementer-1 start overloaded

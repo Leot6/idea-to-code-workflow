@@ -337,6 +337,7 @@ done
 kv_case "a file cap that begins with no number"  delivery 1 "cap.file_lines does not begin"  '/^cap\.file_lines=/d' 'cap.file_lines=test files 900, others 600'
 kv_case "a file cap with the project's words"    delivery 0 "holds"                          '' 'cap.file_lines=600; test files 900'
 kv_case "an override for a slice the plan lacks" delivery 1 "names slice s9"                 's/^slice\.s2\./slice.s9./'
+kv_case "an override for a slice the plan lacks holds in planning" planning 0 "holds"        's/^slice\.s2\./slice.s9./'
 kv_case "an override for an unknown role"        delivery 1 "unknown key: slice.s2.pilot"    's/^slice\.s2\.implementer/slice.s2.pilot/'
 kv_case "an override of a key roles do not have" delivery 1 "unknown key: slice.s2.implementer.speed" '' 'slice.s2.implementer.speed=9'
 kv_case "an override with no value"              delivery 1 "slice.s2.implementer.model has no value" 's/^\(slice\.s2\.implementer\.model\)=.*/\1=/'

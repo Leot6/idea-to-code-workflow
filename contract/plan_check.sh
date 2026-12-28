@@ -177,7 +177,7 @@ cmd_topic() {
         rest=${key#slice.}; id=${rest%%.*}; rest=${rest#*.}; role=${rest%%.*}; k=${rest#*.}
         { [ "$role" = implementer ] || [ "$role" = reviewer ]; } && case $k in backend|model|effort) true ;; *) false ;; esac || { bad "topic.kv: unknown key: $key"; continue; }
         [ -n "${KV[$key]}" ] || bad "topic.kv: $key has no value"
-        [ ! -f "$topic/plan/order" ] || grep -qxF -- "$id" "$topic/plan/order" || bad "topic.kv: $key names slice $id, which the plan does not have" ;;
+        [ "$stage" != delivery ] || [ ! -f "$topic/plan/order" ] || grep -qxF -- "$id" "$topic/plan/order" || bad "topic.kv: $key names slice $id, which the plan does not have" ;;
       *.backend|*.model|*.effort)
         is_role "${key%.*}" || bad "topic.kv: unknown key: $key" ;;
       *) bad "topic.kv: unknown key: $key" ;;

@@ -50,10 +50,12 @@ every commit, every red gate and every approach you drop.
 A guarantee in the plan is an outcome someone using the code can observe;
 the slice's self-check and existing related tests together turn red while the
 change is missing or nearly right (a rule left out, applied in the other order,
-at the wrong edge or in the wrong case). Write each added case so it fails on the specific fault it claims to lock (do
-not duplicate coverage existing tests already give), against the code this slice
-changes: a test that builds the behaviour it asserts proves nothing, and a
-case this slice's change cannot turn green is a question for the owner.
+at the wrong edge or in the wrong case). Write each added case so it fails on
+the specific fault it claims to lock (do not duplicate coverage existing tests
+already give), against the code this slice changes: a test that builds the
+behaviour it asserts proves nothing, and a case this slice's change cannot turn
+green is a question for the owner, unless it keeps what the code does today and
+is green before and after.
 Where the slice says it changes no behaviour, no case is red without it:
 keep the cases it names green, and add none to assert what it changed. Read
 code and documents whole before you rely on them, choose the simplest design

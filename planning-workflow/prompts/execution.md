@@ -45,9 +45,10 @@ it?** Only six kinds count:
 5. acceptance: how anyone tells the slice is done. For each case its
    self-check adds or changes, find the change in this slice that turns it
    from red to green, and the input of that change that carries each value
-   the case asserts on. A case that needs a change or a value this slice does
-   not have, or that passes only against a stand-in its own test builds, is a
-   gap of this kind;
+   the case asserts on; for one that keeps what the code does today, green
+   before and after, find the wrong change it is red on. A case that needs a
+   change or a value this slice does not have, or that passes only against a
+   stand-in its own test builds, is a gap of this kind;
 6. a name the plan uses and nowhere defines.
 
 Where things are, how to write them, the syntax of a command, a line number:
@@ -69,9 +70,9 @@ stops at <a step>, or builds <the wrong result>". A gap blocks only when you
 can write that sentence; one you cannot is `blocking: no`. A question the
 slice's `## Known open` already answers, with a default, is not a gap. End
 `{SESSION}/tables.md` with the slices you walked; for each case a slice's
-self-check adds or changes, that change and that input; each case name more
-than one slice declares, with what each declaration asserts; and what you
-opened in the repository, and to where.
+self-check adds or changes, that change and that input, or that wrong change;
+each case name more than one slice declares, with what each declaration
+asserts; and what you opened in the repository, and to where.
 
 Last of all write `{SESSION}/result.kv`: `status=done`, and as `gaps` the
 number of files you wrote under `{SESSION}/gaps/`. A read whose number and

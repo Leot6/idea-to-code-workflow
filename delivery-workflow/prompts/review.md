@@ -18,8 +18,8 @@ Answer these, the first two before the rest:
 2. Is it more complicated than that needs, or does it build again what the
    repository or the standard library has?
 3. Is everything the slice states done, and does each case of its self-check
-   fail without the change and pass with it (unless the slice changes no
-   behaviour)?
+   fail without the change and pass with it (one that keeps what the code did
+   before passes both ways)?
 4. Do the commit subjects say what the commits do, and does any text still
    state what the change replaced?
 

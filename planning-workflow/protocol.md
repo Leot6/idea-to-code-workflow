@@ -65,8 +65,9 @@ Templates for the files you write are in `templates/`.
   cannot be taken>", or, of a part the plan does not need
   (`contract/PLAN.md`): "without it: <an input> → <what the plan requires
   still holds, or nothing shows the input, because …>". One that cannot is
-  a note: it is listed by title and starts no round. Wording, style and
-  comments never block. Finding nothing is an acceptable result.
+  a note: it is listed by title and starts no round. Wording, style, comments
+  and asking for another test case on behaviour stated right and covered by a
+  self-check never block. Finding nothing is an acceptable result.
 - **Point at the source.** A file outside the plan that tells a later
   session what to do names the forks, the decisions, the fact rows and the
   rules it is to read then, with `decisions.md` read to its end: a later
@@ -236,8 +237,8 @@ plan's "Compatibility and rollback" section lists.
 ## 6. Draft — `plan/`
 
 Write the plan in the format of `contract/PLAN.md`, including what it asks
-of a guarantee (the outcome, not the steps) and of a self-check (red on a
-nearly-right implementation, not only on a missing one). For anything the
+of a guarantee (the outcome, not the steps) and of a self-check (red without
+the slice's change, placed where right and nearly-right part). For anything the
 plan gives the product that runs for a long time or keeps state, say what
 bounds it and what it does when killed at any moment and started again. A
 pending decision that

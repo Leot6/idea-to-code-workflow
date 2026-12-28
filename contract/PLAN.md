@@ -146,17 +146,15 @@ followed by at least one non-blank line.
   project's supported use produces it, or, for a rule or a gate on the code
   itself, the place that would fail it.
 - `## Self-check` — the check that locks it: the case's name, what it
-  asserts, and why it is red while the change is missing or nearly right:
-  the rule left out, applied in the other order, at the wrong edge, or in
-  the wrong case. Each case must fail on the specific fault it claims to
-  lock (missing an unrelated fault does not invalidate it); sufficiency
-  belongs to the slice's and existing related tests together, so a new case
-  is needed only when the combined suite still passes a nearly-right
-  implementation that breaks a requirement. Place each case where right and
-  nearly-right part: at an edge of the input (empty, the last one, a value
-  that looks like another), where two rules both apply or two events can
-  come in either order, or where work is cut off and taken up again. A slice
-  that changes no
+  asserts, and why it is red while the change is missing (prefer placing each
+  case where right and nearly-right part: at an input edge, where two rules
+  or events meet, or where work stops and resumes). Each case must fail
+  without the slice's change on the fault it claims to lock; a slice's
+  self-check is sufficient once every guarantee it implements and every
+  behaviour in its `## What` is covered by such a case (together with
+  existing related tests). Missing one more edge or input case on behaviour
+  the plan already states right and covers does not make the self-check
+  incomplete. A slice that changes no
   behaviour, because it only moves code or changes only tests, the data they
   run on, comments or documents, says so here. It has no case that is red
   without it: it names the cases that already hold that behaviour, green

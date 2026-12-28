@@ -19,11 +19,13 @@ explicit security, permission, isolation, data-integrity or recovery
 requirement (cooperating operator unless `context.md` declares an
 adversary), and (2) this layer owns handling it under the plan, project rules
 or interface contract rather than a caller or external check ({CONTRACT},
-"The plan"). A finding asking for another test names an independent
-requirement-breaking implementation that existing related tests combined still
-pass on. A finding
-that proposes another way of doing something states the concrete gain (fewer slices, a kind of risk removed) and which sentence of the core
-need it serves. When you write that something does not exist or is not
+"The plan"). A wrong, missing or contradictory behaviour blocks; a self-check
+finding blocks only when a guarantee or `## What` behaviour has no
+self-check, or a self-check passes without the slice's change. For right,
+covered behaviour, asking for another test case or edge is a `note`, never
+blocking. A proposed alternative states the concrete gain (fewer slices, a
+risk removed) and which core-need sentence it serves. When you write that
+something does not exist or is not
 used, state what you searched.
 
 Your findings are numbered from `{LENS}-{NEXT}` upward, one number each:

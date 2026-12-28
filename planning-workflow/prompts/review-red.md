@@ -35,7 +35,8 @@ Then, for each failure you can ground:
 2. the plan text that allowed it, quoted: a case left out, an ordering taken
    for granted, an interface whose users are under-stated, a migration that
    cannot be undone, a "none" under compatibility that should not be none, a
-   self-check whose hard corner is not pinned;
+   behaviour or guarantee with no self-check or one that passes without the
+   change;
 3. where the remedy belongs: a slice's What or Self-check, a guarantee in
    `invariants.md`, the "Compatibility and rollback" section of
    `context.md`, or a new slice.

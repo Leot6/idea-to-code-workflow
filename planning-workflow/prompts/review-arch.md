@@ -15,15 +15,13 @@ Enumerate first, then compare. Write three tables to `{SESSION}/tables.md`:
 
 1. Every guarantee in `invariants.md` → the requirement it serves → the
    slice that implements it → the self-check(s) that lock it. An empty cell
-   is a finding. So is a guarantee whose combined related tests still pass a
-   nearly-right implementation that breaks it (rule left out, wrong order,
-   wrong edge, wrong case): name that implementation and the input at which
-   it goes wrong; missing an unrelated fault does not invalidate a case that
-   locks its own. A guarantee written as
-   the steps that produce it is such a finding when you can name a
-   reordering that keeps every step and breaks the outcome; without one it
-   is a note. A guarantee the plan does not need ({CONTRACT}, "The plan")
-   blocks; its cases are then judged as cases.
+   blocks, and so does a self-check that still passes without the slice's
+   change; when the guarantee is stated right and has such a self-check,
+   asking for another edge case is a note. A guarantee written as the steps
+   that produce it blocks when you can name a reordering that keeps every
+   step and breaks the outcome; without one it is a note. A guarantee the
+   plan does not need ({CONTRACT}, "The plan") blocks; its cases are then
+   judged as cases.
 2. Every kind of value the plan introduces (a result, a state, an error) →
    where each one is handled. An empty cell is a finding; if a value or
    abstraction has no real consumer in supported use, raise it as unneeded

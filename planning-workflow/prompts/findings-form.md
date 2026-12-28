@@ -15,18 +15,19 @@ of `{TOPIC}/topic.kv`. Constructing a failing input does not itself block: an
 wrong result — name the command, caller or file producing this input in
 ordinary use (a rare combination or extreme type-valid value not produced in
 ordinary use is a `note`, even when the type or a general plan clause allows
-it) — or it breaks an explicit security, permission, isolation,
-data-integrity or recovery requirement (cooperating operator unless
-`context.md` declares an adversary), and (2) this layer owns handling it
-under the plan, project rules or interface contract rather than a caller or
-external check ({CONTRACT}, "The plan"). A wrong, missing or contradictory
-behaviour blocks; a self-check finding blocks only when a guarantee or
-`## What` behaviour has no self-check, or a self-check passes without the
-slice's change. For right, covered behaviour, asking for another test case
-or edge is a `note`, never blocking. A proposed alternative states the concrete gain (fewer slices, a
-risk removed) and which core-need sentence it serves. When you write that
-something does not exist or is not
-used, state what you searched.
+it) — or a record is lost or damaged (including by an interrupted write or
+restart), or it breaks a declared security, permission, isolation or recovery
+requirement (cooperating operator unless `context.md` declares an adversary),
+and (2) this layer owns handling it under the plan, project rules or interface
+contract rather than a caller or external check ({CONTRACT}, "The plan"). A
+wrong, missing or contradictory behaviour blocks when (1) and (2) hold; a
+self-check finding blocks only when a guarantee or `## What` behaviour has no
+self-check, or a self-check passes without the slice's change. For right,
+covered behaviour, asking for another test case, edge or tighter fixture
+(against a hypothetical buggy implementation) is a `note`, never blocking. A
+proposed alternative states the concrete gain (fewer slices, a risk removed)
+and which core-need sentence it serves. When you write that something does
+not exist or is not used, state what you searched.
 
 Your findings are numbered from `{LENS}-{NEXT}` upward, one number each:
 the numbers below it belong to earlier sessions and are never used again.

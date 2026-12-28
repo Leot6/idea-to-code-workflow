@@ -62,13 +62,13 @@ Templates for the files you write are in `templates/`.
   and every part of the plan answers one question: what goes wrong without it?
 - **What blocks.** A review finding blocks only when it states "if left as
   is: <a concrete input or step> → <the wrong result, or the step that
-  cannot be taken>" for an input shown to arise in ordinary use (naming the
-  command, caller or file) or breaking an explicit security, permission,
-  isolation, data-integrity or recovery requirement, or states "without it:
-  …" for an unneeded part (`contract/PLAN.md`). Rare combinations or extreme
-  inputs, wording, style, comments, and another test case on right, covered
-  behaviour are notes: listed by title, starting no round. Finding nothing
-  is an acceptable result.
+  cannot be taken>" — for an input shown to arise in ordinary use (naming the
+  command, caller or file), a lost or damaged record, or a broken declared
+  security, permission, isolation or recovery requirement — or states
+  "without it: …" for an unneeded part (`contract/PLAN.md`). Other rare
+  combinations or extreme inputs, wording, style, comments, and another test
+  case on right, covered behaviour are notes: listed by title, starting no
+  round. Finding nothing is an acceptable result.
 - **Point at the source.** A file outside the plan that tells a later
   session what to do names the forks, the decisions, the fact rows and the
   rules it is to read then, with `decisions.md` read to its end: a later

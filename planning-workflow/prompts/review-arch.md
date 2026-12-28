@@ -15,7 +15,8 @@ Enumerate first, then compare. Write three tables to `{SESSION}/tables.md`:
 
 1. Every guarantee in `invariants.md` → the requirement it serves → the
    slice that implements it → the self-check(s) that lock it. An empty cell
-   blocks, and so does a self-check that passes without the slice's change.
+   blocks, and so does a self-check of new behaviour that passes without the
+   slice's change; one that keeps what the code does today passes both ways.
    A guarantee written as the steps that produce it blocks when you can name
    a reordering that keeps every step and breaks the outcome. One the plan
    does not need ({CONTRACT}, "The plan") blocks; its cases are then judged

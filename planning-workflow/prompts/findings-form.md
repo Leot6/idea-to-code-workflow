@@ -16,8 +16,9 @@ used, state what you searched. A finding has one class:
   2. the plan cannot be built as written, or contradicts itself, a signed
      decision, an authority or the project's rules: quote both sides, with
      "if left as is: … → …";
-  3. a guarantee or a `## What` behaviour has no self-check, or its
-     self-check passes without the slice's change;
+  3. a guarantee or a `## What` behaviour has no self-check, or new
+     behaviour has one that passes without the slice's change; a check that
+     keeps what the code does today passes before and after, and is sound;
   4. the plan does not need a slice, a commit, a guarantee or a case
      ({CONTRACT}, "The plan"): "without it: <an input; for a slice, what its
      `## Why` names> → <the requirement still holds or is itself not needed,

@@ -44,9 +44,9 @@ these:
   when it makes a semantic decision across several parts, changes the build
   at run time, widens an external interface, or touches "Compatibility and
   rollback". For each added or changed guarantee in `invariants.md`: a slice
-  implements it, a self-check covers it and fails without the slice's
-  change, and the underlying tool or that change delivers the promised unit
-  (`if left as is: …`) while the need requires that unit over a coarser one
-  on hand (`without it: …`).
+  implements it, a self-check covers it and, for new behaviour, fails
+  without the slice's change, and the underlying tool or that change delivers
+  the promised unit (`if left as is: …`) while the need requires that unit
+  over a coarser one on hand (`without it: …`).
 
 {FINDINGS_FORM}

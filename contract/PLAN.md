@@ -149,9 +149,10 @@ followed by at least one non-blank line.
   asserts, and why it is red while the change is missing (prefer placing each
   case where right and nearly-right part: at an input edge, where two rules
   or events meet, or where work stops and resumes). Each case must fail
-  without the slice's change on the fault it claims to lock; a slice's
-  self-check is sufficient once every guarantee it implements and every
-  behaviour in its `## What` is covered by such a case (together with
+  without the slice's change on the fault it claims to lock; an assertion
+  that keeps what the code does today passes before and after, and says so.
+  A slice's self-check is sufficient once every guarantee it implements and
+  every behaviour in its `## What` is covered by such a case (together with
   existing related tests). Missing one more edge or input case on behaviour
   the plan already states right and covers does not make the self-check
   incomplete. A slice that changes no

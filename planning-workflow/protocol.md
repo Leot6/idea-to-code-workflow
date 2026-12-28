@@ -60,15 +60,21 @@ Templates for the files you write are in `templates/`.
   check for a case nothing shows that use to reach; declared security,
   permission, isolation, data-integrity or recovery requirements stay in scope. Every requirement, the owner's own included,
   and every part of the plan answers one question: what goes wrong without it?
-- **What blocks.** A review finding blocks only when it states "if left as
-  is: <a concrete input or step> → <the wrong result, or the step that
-  cannot be taken>" — for an input shown to arise in ordinary use (naming the
-  command, caller or file), a lost or damaged record, or a broken declared
-  security, permission, isolation or recovery requirement — or states
-  "without it: …" for an unneeded part (`contract/PLAN.md`). Other rare
-  combinations or extreme inputs, wording, style, comments, and another test
-  case on right, covered behaviour are notes: listed by title, starting no
-  round. Finding nothing is an acceptable result.
+- **What blocks.** A review finding blocks only when it: (1) states "if left
+  as is: <a concrete input or step> → <the wrong result, or the step that
+  cannot be taken>" for a layer-owned failure (`contract/PLAN.md`) on an
+  ordinary-use input (naming the command, caller or file), a lost or damaged
+  record (also by an interrupted write or a restart), or a broken declared
+  security, permission, isolation or recovery requirement; (2) quotes both
+  sides with "if left as is: … → …" to show the plan cannot be built as
+  written or contradicts itself, a signed decision, an authority or the
+  project's rules; (3) shows a guarantee or `## What` behaviour has no
+  self-check or one passing without the slice's change; or (4) states
+  "without it: …" for an unneeded part (`contract/PLAN.md`). Everything else
+  — rare combinations or extreme inputs, another case, edge or tighter fixture
+  on right, covered behaviour, alternatives, wording, style, comments — is a
+  note: listed by title, starting no round. Finding nothing is an acceptable
+  result.
 - **Point at the source.** A file outside the plan that tells a later
   session what to do names the forks, the decisions, the fact rows and the
   rules it is to read then, with `decisions.md` read to its end: a later

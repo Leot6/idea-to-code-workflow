@@ -15,13 +15,11 @@ Enumerate first, then compare. Write three tables to `{SESSION}/tables.md`:
 
 1. Every guarantee in `invariants.md` → the requirement it serves → the
    slice that implements it → the self-check(s) that lock it. An empty cell
-   blocks, and so does a self-check that still passes without the slice's
-   change; when the guarantee is stated right and has such a self-check,
-   asking for another edge case is a note. A guarantee written as the steps
-   that produce it blocks when you can name a reordering that keeps every
-   step and breaks the outcome; without one it is a note. A guarantee the
-   plan does not need ({CONTRACT}, "The plan") blocks; its cases are then
-   judged as cases.
+   blocks, and so does a self-check that passes without the slice's change.
+   A guarantee written as the steps that produce it blocks when you can name
+   a reordering that keeps every step and breaks the outcome. One the plan
+   does not need ({CONTRACT}, "The plan") blocks; its cases are then judged
+   as cases.
 2. Every kind of value the plan introduces (a result, a state, an error) →
    where each one is handled. An empty cell is a finding; if a value or
    abstraction has no real consumer in supported use, raise it as unneeded
@@ -29,18 +27,14 @@ Enumerate first, then compare. Write three tables to `{SESSION}/tables.md`:
 3. Every kind of thing the plan fixes for the code that the project's
    rules speak of (a name; the shape of a log line, a message, a file or a
    key; where a file lives; how a failure is handled; what a commit holds)
-   → where the plan fixes it → what the rules say of that kind, quoted,
-   with where → one place in the code that does that kind of thing today →
-   each thing the plan fixes that the rules forbid, or `none`. The code
-   this plan produces is reviewed against those rules, so what the plan
-   fixes and they forbid stops the slice that writes it: a blocking
-   finding. What a rule requires or forbids in so many words (must,
-   never) binds whatever the code does: code that already breaks it
-   excuses nothing, and the finding says where it does. A rule that only
-   names a pattern reaches as far as the code applies it: what the plan
-   fixes as the code does throughout is no conflict. How the topic is run
-   (its branch, its sessions, its pushes) is not the plan's. When the
-   project declares no rules file, write that in place of the table.
+   → where the plan fixes it → the rule, quoted, with where → one place in
+   the code that does that kind of thing today → what the rule forbids of
+   it, or `none`. What the plan fixes and a rule forbids blocks: the review
+   of the code would stop that slice. A rule in so many words (must, never)
+   binds even where the code already breaks it: say where. A rule that only
+   names a pattern reaches as far as the code applies it. How the topic is
+   run (its branch, sessions, pushes) is not the plan's. With no rules file,
+   write that in place of the table.
 
 Then check the structure:
 
@@ -48,9 +42,7 @@ Then check the structure:
   alone: its self-check proves the slice itself, not a later one. Semantic
   and mechanical changes are apart, except a mechanical change of a dozen
   lines or so. No slice leaves an inconsistency for a later one to tidy.
-  Everything a slice asks for ends in its commits: one that asks for work
-  on files outside the repository, or for a run on another system, is a
-  finding.
+  Work outside the repository's commits ({CONTRACT}) is a finding.
   Risky slices come early. Limits per slice: {MAX_COMMITS} commits,
   {MAX_LINES} estimated diff lines, {MAX_FILES} files; half of each for a
   slice marked `risk: high`. Count the files each slice will touch.

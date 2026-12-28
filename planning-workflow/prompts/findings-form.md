@@ -1,38 +1,39 @@
-**Findings.** Finding nothing is an acceptable result: do not invent one.
-A finding **blocks** only when you can write this sentence about it: "if
-left as is: <a concrete input or step> → <the wrong result, or the step that
-cannot be taken>". One for which you cannot is a note. Wording, style and
-comments are never blocking. A finding that a slice, a commit, a guarantee
-or a case is not needed ({CONTRACT}, "The plan") blocks too. For a case, it
-names each nearly-right implementation the case is red on, with another
-case red on it or why that implementation breaks no requirement; otherwise
-it states "without it: <an input; for a slice, what its `## Why` names> →
-<the requirement still holds or is itself not needed, because …; or
-nothing shows the project's supported use to produce that input: what you
-searched>". The project's rules are {RULES}, its gates the `gate.` lines
-of `{TOPIC}/topic.kv`. Constructing a failing input does not itself block: an
-"if left as is" finding blocks only when you show (1) ordinary use gives the
-wrong result — name the command, caller or file producing this input in
-ordinary use (a rare combination or extreme type-valid value not produced in
-ordinary use is a `note`, even when the type or a general plan clause allows
-it) — or a record is lost or damaged (including by an interrupted write or
-restart), or it breaks a declared security, permission, isolation or recovery
-requirement (cooperating operator unless `context.md` declares an adversary),
-and (2) this layer owns handling it under the plan, project rules or interface
-contract rather than a caller or external check ({CONTRACT}, "The plan"). A
-wrong, missing or contradictory behaviour blocks when (1) and (2) hold; a
-self-check finding blocks only when a guarantee or `## What` behaviour has no
-self-check, or a self-check passes without the slice's change. For right,
-covered behaviour, asking for another test case, edge or tighter fixture
-(against a hypothetical buggy implementation) is a `note`, never blocking. A
-proposed alternative states the concrete gain (fewer slices, a risk removed)
-and which core-need sentence it serves. When you write that something does
-not exist or is not used, state what you searched.
+**Findings.** Finding nothing is an acceptable result: do not invent one. The
+project's rules are {RULES}, its gates the `gate.` lines of
+`{TOPIC}/topic.kv`. When you write that something does not exist or is not
+used, state what you searched. A finding has one class:
 
-Your findings are numbered from `{LENS}-{NEXT}` upward, one number each:
-the numbers below it belong to earlier sessions and are never used again.
-Write one file per finding, `{SESSION}/findings/<id>.md`, its id the file's
-name:
+- `blocking`, only when it is one of these:
+  1. you can write "if left as is: <a concrete input or step> → <the wrong
+     result, or the step that cannot be taken>"; this layer owns it, not a
+     caller or an external check ({CONTRACT}, "The plan"); and one of these
+     holds:
+     - ordinary use produces that input: name the command, caller or file;
+     - a record is lost or damaged, also by an interrupted write or a restart;
+     - a declared security, permission, isolation or recovery requirement is
+       broken (cooperating operator unless `context.md` declares an
+       adversary);
+  2. the plan cannot be built as written, or contradicts itself, a signed
+     decision, an authority or the project's rules: quote both sides, with
+     "if left as is: … → …";
+  3. a guarantee or a `## What` behaviour has no self-check, or its
+     self-check passes without the slice's change;
+  4. the plan does not need a slice, a commit, a guarantee or a case
+     ({CONTRACT}, "The plan"): "without it: <an input; for a slice, what its
+     `## Why` names> → <the requirement still holds or is itself not needed,
+     because …; or nothing shows supported use to produce that input: what
+     you searched>". For a case, name instead each nearly-right
+     implementation it is red on, and another case red on it or why that
+     implementation breaks no requirement.
+- `note`: everything else, also when you are right: a rare combination or an
+  extreme value ordinary use does not produce, even when its type or a
+  general plan clause allows it; one more case, edge or tighter fixture
+  (against a hypothetical buggy implementation) for behaviour stated right
+  and covered; another way of doing something, with its concrete gain and
+  the core-need sentence it serves; wording, style, comments.
+
+Number your findings from `{LENS}-{NEXT}` upward; lower numbers belong to
+earlier sessions. Write one file per finding, `{SESSION}/findings/<id>.md`:
 
 ```
 title: <one line>
@@ -44,16 +45,14 @@ about: <the plan files it rests on, as paths in the plan directory>
 <the evidence: what you ran or read, and to where>
 ```
 
-`about:` names every file of the plan whose change could make the finding
-hold again or no longer: a verdict on it stands while they and the pins are
-as they are. Leave the line out when it rests on the plan as a whole.
+`about:` names every plan file whose change could make the finding hold again
+or no longer. Leave the line out when it rests on the plan as a whole.
 
 End `{SESSION}/tables.md` with what you read, and to where.
 
-Last of all write `{SESSION}/result.kv`, with one line per finding after
-`status=done`: `finding.<id>=blocking` or `finding.<id>=note`. That line is
-the finding's class; a finding with a line and no file, or a file and no
-line, counts as blocking.
+Last of all write `{SESSION}/result.kv`: `status=done`, then one line per
+finding, `finding.<id>=blocking` or `finding.<id>=note`. A finding with a
+line and no file, or a file and no line, counts as blocking.
 
 ```
 status=done

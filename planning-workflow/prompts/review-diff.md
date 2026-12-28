@@ -45,8 +45,8 @@ these:
   at run time, widens an external interface, or touches "Compatibility and
   rollback". For each added or changed guarantee in `invariants.md`: a slice
   implements it, a self-check covers it and fails without the slice's
-  change (a tighter fixture or extra edge case is a note), and the underlying
-  tool or the slice's change delivers the promised unit (`if left as is: …`) while the
-  need requires that unit over a coarser one on hand (`without it: …`).
+  change, and the underlying tool or that change delivers the promised unit
+  (`if left as is: …`) while the need requires that unit over a coarser one
+  on hand (`without it: …`).
 
 {FINDINGS_FORM}

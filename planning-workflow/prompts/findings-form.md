@@ -10,20 +10,20 @@ it states "without it: <an input; for a slice, what its `## Why` names> →
 <the requirement still holds or is itself not needed, because …; or
 nothing shows the project's supported use to produce that input: what you
 searched>". The project's rules are {RULES}, its gates the `gate.` lines
-of `{TOPIC}/topic.kv`. Constructing a failing input is not by itself enough
-to block: an "if left as is" finding blocks only when you show (1) it lies
-within supported use — name the project
-command, caller, file or plan clause showing supported use produces the input
-(an input or setting only the review invented is a note) — or breaks an
-explicit security, permission, isolation, data-integrity or recovery
-requirement (cooperating operator unless `context.md` declares an
-adversary), and (2) this layer owns handling it under the plan, project rules
-or interface contract rather than a caller or external check ({CONTRACT},
-"The plan"). A wrong, missing or contradictory behaviour blocks; a self-check
-finding blocks only when a guarantee or `## What` behaviour has no
-self-check, or a self-check passes without the slice's change. For right,
-covered behaviour, asking for another test case or edge is a `note`, never
-blocking. A proposed alternative states the concrete gain (fewer slices, a
+of `{TOPIC}/topic.kv`. Constructing a failing input does not itself block: an
+"if left as is" finding blocks only when you show (1) ordinary use gives the
+wrong result — name the command, caller or file producing this input in
+ordinary use (a rare combination or extreme type-valid value not produced in
+ordinary use is a `note`, even when the type or a general plan clause allows
+it) — or it breaks an explicit security, permission, isolation,
+data-integrity or recovery requirement (cooperating operator unless
+`context.md` declares an adversary), and (2) this layer owns handling it
+under the plan, project rules or interface contract rather than a caller or
+external check ({CONTRACT}, "The plan"). A wrong, missing or contradictory
+behaviour blocks; a self-check finding blocks only when a guarantee or
+`## What` behaviour has no self-check, or a self-check passes without the
+slice's change. For right, covered behaviour, asking for another test case
+or edge is a `note`, never blocking. A proposed alternative states the concrete gain (fewer slices, a
 risk removed) and which core-need sentence it serves. When you write that
 something does not exist or is not
 used, state what you searched.

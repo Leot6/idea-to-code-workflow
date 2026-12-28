@@ -60,14 +60,15 @@ Templates for the files you write are in `templates/`.
   check for a case nothing shows that use to reach; declared security,
   permission, isolation, data-integrity or recovery requirements stay in scope. Every requirement, the owner's own included,
   and every part of the plan answers one question: what goes wrong without it?
-- **What blocks.** A review finding blocks only when it can state: "if left
-  as is: <a concrete input or step> → <the wrong result, or the step that
-  cannot be taken>", or, of a part the plan does not need
-  (`contract/PLAN.md`): "without it: <an input> → <what the plan requires
-  still holds, or nothing shows the input, because …>". One that cannot is
-  a note: it is listed by title and starts no round. Wording, style, comments
-  and asking for another test case on behaviour stated right and covered by a
-  self-check never block. Finding nothing is an acceptable result.
+- **What blocks.** A review finding blocks only when it states "if left as
+  is: <a concrete input or step> → <the wrong result, or the step that
+  cannot be taken>" for an input shown to arise in ordinary use (naming the
+  command, caller or file) or breaking an explicit security, permission,
+  isolation, data-integrity or recovery requirement, or states "without it:
+  …" for an unneeded part (`contract/PLAN.md`). Rare combinations or extreme
+  inputs, wording, style, comments, and another test case on right, covered
+  behaviour are notes: listed by title, starting no round. Finding nothing
+  is an acceptable result.
 - **Point at the source.** A file outside the plan that tells a later
   session what to do names the forks, the decisions, the fact rows and the
   rules it is to read then, with `decisions.md` read to its end: a later

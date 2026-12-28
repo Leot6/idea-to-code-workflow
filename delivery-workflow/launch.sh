@@ -366,7 +366,7 @@ land_report() {
     who=""; [ "$(hdr "$D/rulings/$f" by | sed -n 1p)" != pilot ] || who=" (the pilot's)"
     echo "  $f$who: $(sed '1,/^$/d' "$D/rulings/$f" | head -1)"
   done
-  echo "what the implementers declared:"; [ ! -s "$D/notes.md" ] || sed 's/^/  /' "$D/notes.md"
+  echo "what the implementers declared:"; [ ! -s "$D/notes.md" ] || { n=$(awk 'END { print NR }' "$D/notes.md"); echo "  $D/notes.md (${n:-?} $([ "${n:-}" = 1 ] && echo line || echo lines))"; }
 }
 
 # status --slices: each stretch of the run (the start, every slice of the

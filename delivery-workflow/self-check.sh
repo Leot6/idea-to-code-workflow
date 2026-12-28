@@ -777,6 +777,12 @@ L84=$(bash "$LAUNCH" status "$TP" --land)
 is "status --land keeps s1 and topic records while dropping redone s2 and pre-redo landing records" \
   "$(grep -c 's1-reviewer-[12]/findings/2\.md' <<< "$L84") $(grep -c 's2-reviewer-[12]/findings/2\.md' <<< "$L84") $(grep -c 'land-reviewer-[12]/findings/2\.md' <<< "$L84") $(grep -c 'accepted by s1\.1\.md' <<< "$L84") $(grep -c 'accepted by land\.1\.md' <<< "$L84") $(grep -c 'after s2-reviewer-3' <<< "$L84") $(grep -c '  added: ' <<< "$L84") $(grep -c '  s1\.1\.md:' <<< "$L84") $(grep -c '  topic\.1\.md:' <<< "$L84") $(grep -c '  s2\.2\.md:' <<< "$L84") $(grep -c '  s2\.1\.md:' <<< "$L84") $(grep -c '  land\.1\.md:' <<< "$L84")" \
   "2 0 0 1 0 0 0 1 1 1 0 0"
+: > "$TP/delivery/notes.md"; L84_0=$(bash "$LAUNCH" status "$TP" --land)
+awk 'BEGIN { for (i = 1; i <= 2000; i++) print "bulk note line " i }' > "$TP/delivery/notes.md"
+L84_N=$(bash "$LAUNCH" status "$TP" --land)
+is "status --land adds one line for a large notes.md while keeping commits, notes, accepted findings and rulings" \
+  "$(( $(awk 'END { print NR }' <<< "$L84_N") - $(awk 'END { print NR }' <<< "$L84_0") )) $(grep -cF "  $TP/delivery/notes.md (2000 lines)" <<< "$L84_N") $(grep -c 'bulk note line' <<< "$L84_N") $(grep -c 'first work' <<< "$L84_N") $(grep -c 'second new' <<< "$L84_N") $(grep -c 's1-reviewer-[12]/findings/2\.md' <<< "$L84_N") $(grep -c 'accepted by s1\.1\.md' <<< "$L84_N") $(grep -c '  topic\.1\.md:' <<< "$L84_N")" \
+  "1 1 0 1 1 2 1 1"
 
 # redo before amend sets aside work and hands the plan back in one launch; replacing the redone slice in order keeps earlier slices done and live
 topic t85; printf 's1\ns2\n' > "$TP/plan/order"; cp "$TP/plan/slices/s1.md" "$TP/plan/slices/s2.md"; signed
@@ -1052,7 +1058,8 @@ topic t112; subst "s#^gate.final.lines=.*#gate.final.lines=test -e '$T/t112-ok'#
 implementer "turn() { case \$DIR in */land-*) [ -e '$T/t112-ok' ] || { : > '$T/t112-ok'; echo 'the service the gate needs was down' > \"\$DIR/notes.md\"; }
     if [ -e stray ]; then rm stray; elif git diff --quiet; then echo y >> a.txt; else git checkout -q a.txt; : > stray; fi ;; *) echo x >> a.txt; git commit -q -am x ;; esac; result status=done; end_turn; }"
 run bash "$CONDUCTOR" "$TP"; is "a repair that makes no commit but leaves a changed file, then an untracked one, has each sent back to its implementer before the gates run again" "$RC $(finals)$(grep -c $'\tland\t.*\tinput=repair\t' "$TP/delivery/ledger.tsv") $(tail -1 "$TP/delivery/ledger.tsv" | cut -f2)" "0 red repaired green 2 await_approval"
-run bash "$LAUNCH" status "$TP" --land; is "and what its implementer found reaches the owner's report" "$(grep -c 'the gate needs was down' <<< "$OUT")" 1
+run bash "$LAUNCH" status "$TP" --land; is "and what its implementer found is published to notes.md and cited by path and line count in the report" \
+  "$(grep -c 'the gate needs was down' "$TP/delivery/notes.md") $(grep -cF "  $TP/delivery/notes.md ($(awk 'END { print NR }' "$TP/delivery/notes.md") lines)" <<< "$OUT") $(grep -c 'the gate needs was down' <<< "$OUT")" "1 1 0"
 # the report's lines: its heading for the section, the section's own, any other section's
 topic t117; run bash "$CONDUCTOR" "$TP"; left() { run bash "$LAUNCH" status "$TP" --land; printf '%s%s%s ' "$(grep -c 'leaves to the owner' <<< "$OUT")" "$(grep -c -e 'no case lost' -e 'three versions' <<< "$OUT")" "$(grep -c -e 'in: counting' -e '^ *count$' <<< "$OUT")"; }
 none=$(left); printf '## Core need\n\ncount\n\n## Before landing\n\nrun elsewhere: no case lost\n\n### how\n\nthree versions\n\n## Scope\n\nin: counting\n' > "$TP/plan/context.md"; mid=$(left)

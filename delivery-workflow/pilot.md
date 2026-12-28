@@ -35,8 +35,9 @@ with a loop of your own. On each return, read `status`:
 - a slice done: tell the owner in one line which, how many of how many, and
   its working time (`status --slices`);
 - `PARKED`: the next section;
-- `AWAITING_APPROVAL`: read `status --land` and give the owner what it says.
-  Run `land` only on the owner's word;
+- `AWAITING_APPROVAL`: read `status --land` and any `delivery/notes.md`, and
+  give the owner what `--land` says plus any plan departures or unverified
+  items in the notes. Run `land` only on the owner's word;
 - `LANDED`: tell the owner, whose push it is, and write the close-out;
 - `BROKEN`, or nothing drives it: read `delivery/supervisor.log` and the last
   rows of the ledger; when the cause is put right, `launch` once; otherwise

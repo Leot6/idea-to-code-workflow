@@ -25,12 +25,14 @@ used, state what you searched. A finding has one class:
      you searched>". For a case, name instead each nearly-right
      implementation it is red on, and another case red on it or why that
      implementation breaks no requirement.
-- `note`: everything else, also when you are right: a rare combination or an
-  extreme value ordinary use does not produce, even when its type or a
-  general plan clause allows it; one more case, edge or tighter fixture
-  (against a hypothetical buggy implementation) for behaviour stated right
-  and covered; another way of doing something, with its concrete gain and
-  the core-need sentence it serves; wording, style, comments.
+- `note`: everything else, also when you are right: a breach of the plan's
+  format ({CONTRACT}) that leaves each slice buildable and its result right;
+  a rare combination or an extreme value ordinary use does not produce, even
+  when its type or a general plan clause allows it; one more case, edge or
+  tighter fixture (against a hypothetical buggy implementation) for
+  behaviour stated right and covered; another way of doing something, with
+  its concrete gain and the core-need sentence it serves; wording, style,
+  comments.
 
 Number your findings from `{LENS}-{NEXT}` upward; lower numbers belong to
 earlier sessions. Write one file per finding, `{SESSION}/findings/<id>.md`:

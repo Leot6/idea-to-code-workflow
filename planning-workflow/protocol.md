@@ -71,10 +71,11 @@ Templates for the files you write are in `templates/`.
   project's rules; (3) shows a guarantee or `## What` behaviour has no
   self-check or one passing without the slice's change; or (4) states
   "without it: …" for an unneeded part (`contract/PLAN.md`). Everything else
-  — rare combinations or extreme inputs, another case, edge or tighter fixture
-  on right, covered behaviour, alternatives, wording, style, comments — is a
-  note: listed by title, starting no round. Finding nothing is an acceptable
-  result.
+  — plan-format breaches (`contract/PLAN.md`) that leave each slice buildable
+  and its result right, rare combinations or extreme inputs, another case,
+  edge or tighter fixture on right, covered behaviour, alternatives, wording,
+  style, comments — is a note: listed by title, starting no round. Finding
+  nothing is an acceptable result.
 - **Point at the source.** A file outside the plan that tells a later
   session what to do names the forks, the decisions, the fact rows and the
   rules it is to read then, with `decisions.md` read to its end: a later
